@@ -100,12 +100,12 @@
     <string name="liquid_glass">Liquid Glass</string>
     <string name="glass_clear">שקוף</string>
     <string name="glass_tinted">עמום</string>
-    <string name="glass_footer">בחר מראה שקוף יותר או עמום יותר לכפתורים ולסרגלים.</string>
+    <string name="glass_footer">בחר את סוג הזכוכית של הכפתורים והסרגלים, וכמה היא שקופה.</string>
     <string name="language">שפה</string>
     <string name="lang_system">שפת המערכת</string>
     <string name="privacy">פרטיות</string>
     <string name="use_fingerprint">שימוש בטביעת אצבע</string>
-    <string name="use_fp_footer">דרוש טביעת אצבע או נעילת מסך כדי לפתוח את ״מוסתרים״ ואת ״נמחקו לאחרונה״.</string>
+    <string name="use_fp_footer">״מוסתרים״ ו״נמחקו לאחרונה״ נפתחים תמיד עם טביעת אצבע או נעילת מסך.</string>
     <string name="show_hidden_album">הצג את האלבום ״מוסתרים״</string>
     <string name="default_gallery">גלריית ברירת מחדל</string>
     <string name="set_default">הגדר כגלריית ברירת מחדל</string>
@@ -353,4 +353,11 @@
     <string name="models_starting">מתחיל…</string>
     <string name="models_paused">הורדת מודלי ה-AI הושהתה</string>
     <string name="models_paused_sub">פתח את התמונות כדי להמשיך.</string>
+    <string name="glass_frosted">חלבי</string>
+    <string name="glass_clarity">עוצמת שקיפות</string>
+    <string name="zoom_to_fill">הגדלת תמונות למילוי המסך</string>
+    <string name="fill_full">מסך מלא</string>
+    <string name="fill_smart">רק כשנחתך מעט</string>
+    <string name="fill_off">כבוי (תמונה שלמה)</string>
+    <string name="zoom_to_fill_footer">תמונות נפתחות על כל המסך, מתחת לכפתורים. צביטה או הקשה כפולה מראות את התמונה השלמה. צילומי מסך, סרטונים ותמונות לרוחב מוצגים תמיד שלמים.</string>
 </resources>

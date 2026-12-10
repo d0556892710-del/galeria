@@ -71,6 +71,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -153,6 +154,25 @@ private fun fitRect(m: Media, box: Size): Rect {
     return Rect((box.width - w) / 2f, (box.height - h) / 2f, (box.width + w) / 2f, (box.height + h) / 2f)
 }
 
+/**
+ * How much more than "whole photo" a photo opens at ("Zoom Photos to Fill"): Full fills the screen,
+ * Smart fills it only as far as about a fifth of the photo is cut off, Off shows it whole. Screenshots,
+ * videos and landscape or square photos always show whole.
+ */
+private fun fillScale(m: Media, box: Size, mode: com.galeria.app.data.PhotoFill): Float {
+    if (mode == com.galeria.app.data.PhotoFill.Off || m.isVideo || m.isScreenshot || box.width <= 0f || box.height <= 0f) return 1f
+    val a = m.aspect.takeIf { it > 0f } ?: return 1f
+    if (a >= .98f) return 1f
+    val fit = fitRect(m, box)
+    val cover = max(box.width / fit.width, box.height / fit.height)
+    return when (mode) {
+        com.galeria.app.data.PhotoFill.Full -> cover
+        else -> min(cover, 1.25f)
+    }
+}
+
+private fun Rect.scaledAbout(c: Offset, k: Float) = Rect(c.x + (left - c.x) * k, c.y + (top - c.y) * k, c.x + (right - c.x) * k, c.y + (bottom - c.y) * k)
+
 private fun lerpRect(a: Rect, b: Rect, t: Float) = Rect(
     a.left + (b.left - a.left) * t, a.top + (b.top - a.top) * t, a.right + (b.right - a.right) * t, a.bottom + (b.bottom - a.bottom) * t,
 )
@@ -174,6 +194,7 @@ fun Viewer(
     val fmt = rememberFmt()
     val lib by vm.library.collectAsState()
     val hiddenList by vm.hidden.collectAsState()
+    val fillMode = vm.settings.collectAsState().value.photoFill
 
     val items = remember(vs.key, lib, hiddenList) {
         when (vs.ctx) {
@@ -218,7 +239,7 @@ fun Viewer(
         if (boxSize == Size.Zero || cur == null || vs.origin == null || transition.value >= 1f) return@LaunchedEffect
         val local = vs.origin.translate(-boxOrigin)
         from = local
-        to = fitRect(cur, boxSize)
+        to = fitRect(cur, boxSize).scaledAbout(Offset(boxSize.width / 2f, boxSize.height / 2f), fillScale(cur, boxSize, fillMode))
         transition.animateTo(1f, spring(dampingRatio = .86f, stiffness = 360f))
     }
 
@@ -233,7 +254,7 @@ fun Viewer(
             }
             val zs = zoomOf(m)
             val fit = fitRect(m, boxSize)
-            val s = zs.scale * (1f - min(.35f, abs(dismiss.value.y) / (boxSize.height * 1.6f)))
+            val s = fillScale(m, boxSize, fillMode) * zs.scale * (1f - min(.35f, abs(dismiss.value.y) / (boxSize.height * 1.6f)))
             val c = fit.center + zs.offset + dismiss.value
             val now = Rect(c.x - fit.width * s / 2f, c.y - fit.height * s / 2f, c.x + fit.width * s / 2f, c.y + fit.height * s / 2f)
             val target = rectOf(m)?.translate(-boxOrigin)
@@ -385,8 +406,12 @@ fun Viewer(
     // Over plain white (or black) there is nothing behind the glass to blur, so it would vanish;
     // like iPhone, it gets a soft grey body and a bit more shadow so the buttons always show.
     val baseLook = LocalGlass.current
-    val viewerLook = remember(baseLook, p.dark) {
-        if (p.dark) baseLook.copy(tint = Color(0xFF2C2C2E).copy(alpha = max(baseLook.tint.alpha, .6f)), shadowAlpha = max(baseLook.shadowAlpha, .35f))
+    // When the photo fills the screen, the buttons sit on the photo itself: the chosen glass as it is.
+    val overPhoto = cur != null && boxSize != Size.Zero && !cur.isVideo &&
+        fitRect(cur, boxSize).height * fillScale(cur, boxSize, fillMode) >= boxSize.height * .97f
+    val viewerLook = remember(baseLook, p.dark, overPhoto) {
+        if (overPhoto) baseLook
+        else if (p.dark) baseLook.copy(tint = Color(0xFF2C2C2E).copy(alpha = max(baseLook.tint.alpha, .6f)), shadowAlpha = max(baseLook.shadowAlpha, .35f))
         else baseLook.copy(tint = Color(0xFFE5E5EA).copy(alpha = max(baseLook.tint.alpha, .52f)), shadowAlpha = max(baseLook.shadowAlpha, .16f))
     }
     val statusTopV = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -434,6 +459,7 @@ fun Viewer(
                     textBoxes = if (isCur && liveTextOn) textBoxes else null,
                     onCopyText = { t -> bridge.copyText(t); overlays.toast(appCtx.getString(R.string.copied)) },
                     boxSize = boxSize,
+                    base = fillScale(m, boxSize, fillMode),
                     onTap = { if (slideshow) slideshow = false else chrome = !chrome },
                     onDismissDrag = { d -> scope.launch { dismiss.snapTo(dismiss.value + d) } },
                     video = video,
@@ -663,6 +689,8 @@ private fun MediaPage(
     textBoxes: List<TextBox>?,
     onCopyText: (String) -> Unit,
     boxSize: Size,
+    /** "Zoom Photos to Fill": the photo's size at rest, relative to whole (1 = whole). */
+    base: Float,
     onTap: () -> Unit,
     onDismissDrag: (Offset) -> Unit,
     onDismissEnd: (Boolean) -> Unit,
@@ -675,14 +703,17 @@ private fun MediaPage(
     val livePressCb by androidx.compose.runtime.rememberUpdatedState(onLivePress)
     val fitNow by androidx.compose.runtime.rememberUpdatedState(fit)
     val onLiftNow by androidx.compose.runtime.rememberUpdatedState(onLift)
+    val baseNow by androidx.compose.runtime.rememberUpdatedState(base)
     fun clamp() {
-        val maxX = max(0f, (fit.width * zs.scale - boxSize.width) / 2f)
-        val maxY = max(0f, (fit.height * zs.scale - boxSize.height) / 2f)
+        val maxX = max(0f, (fit.width * baseNow * zs.scale - boxSize.width) / 2f)
+        val maxY = max(0f, (fit.height * baseNow * zs.scale - boxSize.height) / 2f)
         zs.offset = Offset(zs.offset.x.coerceIn(-maxX, maxX), zs.offset.y.coerceIn(-maxY, maxY))
     }
     Box(
         Modifier
             .fillMaxSize()
+            // A photo filling the screen stays on its own page while swiping.
+            .clipToBounds()
             .pointerInput(m.id) {
                 detectTapGestures(
                     onPress = {
@@ -698,14 +729,18 @@ private fun MediaPage(
                         // Touch and hold the subject to lift it (Live Photos play instead).
                         val f = fitNow
                         if (!m.isVideo && !canPlayLive && !zs.zoomed && f.width > 0f) {
-                            val nx = (pos.x - f.left) / f.width; val ny = (pos.y - f.top) / f.height
+                            // From the screen to the photo as drawn (it may be filling the screen).
+                            val c = Offset(size.width / 2f, size.height / 2f)
+                            val q = c + (pos - c - zs.offset) / (baseNow * zs.scale)
+                            val nx = (q.x - f.left) / f.width; val ny = (q.y - f.top) / f.height
                             if (nx in 0f..1f && ny in 0f..1f) onLiftNow(nx, ny)
                         }
                     },
                     onDoubleTap = { pos ->
                         scope.launch {
                             val startS = zs.scale; val startO = zs.offset
-                            val targetS = if (zs.zoomed) 1f else 2.5f
+                            // Zoomed in, or showing the whole of a filled photo: back to rest; at rest: zoom in.
+                            val targetS = if (zs.zoomed || zs.scale < .99f) 1f else 2.5f
                             val center = Offset(size.width / 2f, size.height / 2f)
                             val targetO = if (targetS == 1f) Offset.Zero else (center - pos) * (targetS - 1f)
                             androidx.compose.animation.core.animate(0f, 1f, animationSpec = spring(dampingRatio = .85f, stiffness = 380f)) { v, _ ->
@@ -744,7 +779,7 @@ private fun MediaPage(
                         }
                         when (mode) {
                             1 -> {
-                                val ns = (zs.scale * z).coerceIn(.8f, 6f)
+                                val ns = (zs.scale * z).coerceIn(min(.8f, .9f / baseNow), 6f)
                                 if (c != Offset.Unspecified) {
                                     val rel = c - Offset(size.width / 2f, size.height / 2f)
                                     zs.offset = (zs.offset - rel) * (ns / zs.scale) + rel + pan
@@ -764,9 +799,12 @@ private fun MediaPage(
                     } while (ev.changes.any { it.pressed })
                     when (mode) {
                         1 -> if (zs.scale < 1f) scope.launch {
+                            // A filled photo pinched smaller settles on the whole photo (or back to filling, if only a little).
+                            val whole = 1f / baseNow
+                            val target = if (baseNow > 1.01f && zs.scale < (1f + whole) / 2f) whole else 1f
                             val s0 = zs.scale; val o0 = zs.offset
                             androidx.compose.animation.core.animate(0f, 1f, animationSpec = spring(dampingRatio = .8f, stiffness = 420f)) { v, _ ->
-                                zs.scale = s0 + (1f - s0) * v; zs.offset = o0 * (1f - v)
+                                zs.scale = s0 + (target - s0) * v; zs.offset = o0 * (1f - v)
                             }
                         }
                         2 -> onDismissEnd(vy > .6f)
@@ -776,7 +814,7 @@ private fun MediaPage(
             .graphicsLayer {
                 val d = dismissOffset()
                 val dScale = 1f - min(.35f, abs(d.y) / max(1f, boxSize.height * 1.6f))
-                scaleX = zs.scale * dScale; scaleY = zs.scale * dScale
+                scaleX = base * zs.scale * dScale; scaleY = base * zs.scale * dScale
                 translationX = zs.offset.x + d.x
                 translationY = zs.offset.y + d.y
             },

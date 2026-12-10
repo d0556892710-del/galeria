@@ -108,7 +108,7 @@ private enum class CropTool { Straighten, Vertical, Horizontal }
 @Composable
 fun Editor(vm: AppViewModel, m: Media, onClose: () -> Unit) {
     val settings by vm.settings.collectAsState()
-    PhotosTheme(true, settings.glass) { EditorContent(vm, m, onClose) }
+    PhotosTheme(true, settings.glass, settings.glassClarity) { EditorContent(vm, m, onClose) }
 }
 
 @Composable

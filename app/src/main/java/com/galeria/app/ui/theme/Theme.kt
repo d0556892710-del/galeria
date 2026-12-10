@@ -86,11 +86,27 @@ data class GlassLook(
     val shadowAlpha: Float,
 )
 
-fun glassLook(mode: GlassMode, dark: Boolean): GlassLook = when {
-    mode == GlassMode.Clear && !dark -> GlassLook(Color.White.copy(alpha = .30f), 4f, 1.85f, 1f, .95f, Color.Black, .10f)
-    mode == GlassMode.Clear && dark -> GlassLook(Color(0xFF1C1C1E).copy(alpha = .30f), 4f, 1.7f, 1f, .45f, Color.White, .30f)
-    !dark -> GlassLook(Color(0xFFF7F7F9).copy(alpha = .78f), 14f, 1.6f, .55f, .9f, Color.Black, .12f)
-    else -> GlassLook(Color(0xFF242426).copy(alpha = .80f), 14f, 1.5f, .55f, .35f, Color.White, .35f)
+/**
+ * The glass for a [mode] (Clear, Tinted, Frosted) at a [clarity] (0 = least see-through, 1 = most;
+ * 0.5 = the standard look of each mode).
+ */
+fun glassLook(mode: GlassMode, dark: Boolean, clarity: Float = .5f): GlassLook {
+    val base = when {
+        mode == GlassMode.Clear && !dark -> GlassLook(Color.White.copy(alpha = .30f), 4f, 1.85f, 1f, .95f, Color.Black, .10f)
+        mode == GlassMode.Clear && dark -> GlassLook(Color(0xFF1C1C1E).copy(alpha = .30f), 4f, 1.7f, 1f, .45f, Color.White, .30f)
+        mode == GlassMode.Tinted && !dark -> GlassLook(Color(0xFFF7F7F9).copy(alpha = .78f), 14f, 1.6f, .55f, .9f, Color.Black, .12f)
+        mode == GlassMode.Tinted -> GlassLook(Color(0xFF242426).copy(alpha = .80f), 14f, 1.5f, .55f, .35f, Color.White, .35f)
+        // Frosted: milky, strongly blurred glass that keeps only the colours of what is behind.
+        !dark -> GlassLook(Color(0xFFFFFFFF).copy(alpha = .48f), 30f, 1.35f, .3f, .75f, Color.Black, .12f)
+        else -> GlassLook(Color(0xFF2C2C2E).copy(alpha = .55f), 30f, 1.3f, .3f, .3f, Color.White, .32f)
+    }
+    val c = clarity.coerceIn(0f, 1f)
+    if (kotlin.math.abs(c - .5f) < .005f) return base
+    // More see-through: a thinner body and less blur; less see-through: a fuller body and more blur.
+    val a = base.tint.alpha
+    val alpha = if (c > .5f) a * (1f - (c - .5f) * 2f * .8f) else a + (.96f - a) * (.5f - c) * 2f * .85f
+    val blur = base.blurDp * (1.5f - c)
+    return base.copy(tint = base.tint.copy(alpha = alpha.coerceIn(.03f, .97f)), blurDp = blur)
 }
 
 val Inter = FontFamily(
@@ -132,14 +148,14 @@ fun isDark(mode: ThemeMode): Boolean = when (mode) {
 }
 
 @Composable
-fun PhotosTheme(dark: Boolean, glass: GlassMode, content: @Composable () -> Unit) {
+fun PhotosTheme(dark: Boolean, glass: GlassMode, clarity: Float = .5f, content: @Composable () -> Unit) {
     val p = if (dark) DarkPalette else LightPalette
     val scheme = if (dark) darkColorScheme(primary = p.blue, background = p.background, surface = p.background, onBackground = p.label, onSurface = p.label)
     else lightColorScheme(primary = p.blue, background = p.background, surface = p.background, onBackground = p.label, onSurface = p.label)
     MaterialTheme(colorScheme = scheme) {
         CompositionLocalProvider(
             LocalPalette provides p,
-            LocalGlass provides glassLook(glass, dark),
+            LocalGlass provides glassLook(glass, dark, clarity),
             LocalTextStyle provides Type.body.copy(color = p.label),
             content = content,
         )

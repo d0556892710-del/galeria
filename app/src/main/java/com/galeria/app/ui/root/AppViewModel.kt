@@ -199,6 +199,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- settings ----------
     fun setTheme(t: ThemeMode) = viewModelScope.launch { store.setTheme(t) }
     fun setGlass(g: GlassMode) = viewModelScope.launch { store.setGlass(g) }
+    fun setGlassClarity(v: Float) = viewModelScope.launch { store.setGlassClarity(v) }
+    fun setPhotoFill(v: com.galeria.app.data.PhotoFill) = viewModelScope.launch { store.setPhotoFill(v) }
     fun setLock(v: Boolean) = viewModelScope.launch { store.setLock(v) }
     fun setShowHidden(v: Boolean) = viewModelScope.launch { store.setShowHidden(v) }
     fun setGrid(level: Int, aspect: Boolean) = viewModelScope.launch { store.setGrid(level, aspect) }

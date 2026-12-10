@@ -100,14 +100,14 @@
     <string name="liquid_glass">Liquid Glass</string>
     <string name="glass_clear">Clear</string>
     <string name="glass_tinted">Tinted</string>
-    <string name="glass_footer">Choose a more transparent or a more opaque look for buttons and bars.</string>
+    <string name="glass_footer">Choose the kind of glass for buttons and bars, and how see-through it is.</string>
     <string name="language">Language</string>
     <string name="lang_system">System Language</string>
     <string name="lang_en" translatable="false">English</string>
     <string name="lang_he" translatable="false">עברית</string>
     <string name="privacy">Privacy</string>
     <string name="use_fingerprint">Use Fingerprint</string>
-    <string name="use_fp_footer">Require your fingerprint or screen lock to open Hidden and Recently Deleted.</string>
+    <string name="use_fp_footer">Hidden and Recently Deleted always open with your fingerprint or screen lock.</string>
     <string name="show_hidden_album">Show Hidden Album</string>
     <string name="default_gallery">Default Gallery</string>
     <string name="set_default">Set as Default Gallery</string>
@@ -346,4 +346,11 @@
     <string name="models_starting">Starting…</string>
     <string name="models_paused">AI model download paused</string>
     <string name="models_paused_sub">Open Photos to continue it.</string>
+    <string name="glass_frosted">Frosted</string>
+    <string name="glass_clarity">Transparency</string>
+    <string name="zoom_to_fill">Zoom Photos to Fill</string>
+    <string name="fill_full">Full Screen</string>
+    <string name="fill_smart">When Little Is Cut Off</string>
+    <string name="fill_off">Off (Whole Photo)</string>
+    <string name="zoom_to_fill_footer">Photos open filling the screen, under the buttons. Pinch or double-tap to see the whole photo. Screenshots, videos and landscape photos always show whole.</string>
 </resources>

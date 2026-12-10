@@ -35,6 +35,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -145,16 +149,38 @@ fun SettingsScreen(vm: AppViewModel, backdrop: Backdrop, onBack: () -> Unit) {
             }
             Footer(stringResource(R.string.fast_scroller_footer))
 
-            Header(stringResource(R.string.liquid_glass))
+            Header(stringResource(R.string.zoom_to_fill))
             Group {
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                val fills = listOf(
+                    com.galeria.app.data.PhotoFill.Full to R.string.fill_full,
+                    com.galeria.app.data.PhotoFill.Smart to R.string.fill_smart,
+                    com.galeria.app.data.PhotoFill.Off to R.string.fill_off,
+                )
+                fills.forEachIndexed { i, (f, label) ->
+                    if (i > 0) Divider()
+                    CheckRow(stringResource(label), s.photoFill == f) { vm.setPhotoFill(f) }
+                }
+            }
+            Footer(stringResource(R.string.zoom_to_fill_footer))
+
+            Header(stringResource(R.string.liquid_glass))
+            // While the slider moves, the previews follow at once; the app's glass follows when it is let go.
+            var clarity by remember(s.glassClarity) { mutableFloatStateOf(s.glassClarity) }
+            Group {
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     GlassMode.entries.forEach { g ->
                         GlassChoice(
                             Modifier.weight(1f), g,
-                            stringResource(if (g == GlassMode.Clear) R.string.glass_clear else R.string.glass_tinted),
-                            s.glass == g,
+                            stringResource(when (g) { GlassMode.Clear -> R.string.glass_clear; GlassMode.Tinted -> R.string.glass_tinted; GlassMode.Frosted -> R.string.glass_frosted }),
+                            s.glass == g, clarity,
                         ) { vm.setGlass(g) }
                     }
+                }
+                Divider()
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)) {
+                    Text(stringResource(R.string.glass_clarity), style = Type.body, color = LocalPalette.current.label)
+                    Spacer(Modifier.height(10.dp))
+                    ClaritySlider(clarity, onChange = { clarity = it }, onDone = { vm.setGlassClarity(clarity) })
                 }
             }
             Footer(stringResource(R.string.glass_footer))
@@ -180,8 +206,6 @@ fun SettingsScreen(vm: AppViewModel, backdrop: Backdrop, onBack: () -> Unit) {
 
             Header(stringResource(R.string.privacy))
             Group {
-                SwitchRow(stringResource(R.string.use_fingerprint), s.lockAlbums) { vm.setLock(it) }
-                Divider()
                 SwitchRow(stringResource(R.string.show_hidden_album), s.showHidden) { vm.setShowHidden(it) }
             }
             Footer(stringResource(R.string.use_fp_footer))
@@ -309,9 +333,9 @@ fun IosSwitch(on: Boolean) {
 }
 
 @Composable
-private fun GlassChoice(modifier: Modifier, mode: GlassMode, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun GlassChoice(modifier: Modifier, mode: GlassMode, label: String, selected: Boolean, clarity: Float, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val look = glassLook(mode, p.dark)
+    val look = glassLook(mode, p.dark, clarity)
     Column(modifier.pressable(role = Role.RadioButton, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
@@ -325,9 +349,9 @@ private fun GlassChoice(modifier: Modifier, mode: GlassMode, label: String, sele
             Box(
                 Modifier
                     .padding(bottom = 12.dp)
-                    .size(width = 92.dp, height = 30.dp)
+                    .size(width = 76.dp, height = 28.dp)
                     .shadow(6.dp, RoundedCornerShape(15.dp))
-                    .background(look.tint.copy(alpha = if (mode == GlassMode.Clear) .32f else look.tint.alpha), RoundedCornerShape(15.dp))
+                    .background(look.tint, RoundedCornerShape(15.dp))
                     .border(0.8.dp, Color.White.copy(alpha = .6f), RoundedCornerShape(15.dp))
             )
         }
@@ -341,5 +365,60 @@ private fun GlassChoice(modifier: Modifier, mode: GlassMode, label: String, sele
                 .semantics { role = Role.RadioButton },
             contentAlignment = Alignment.Center,
         ) { if (selected) Icon(Sym.checkmark, null, Modifier.size(13.dp), tint = Color.White) }
+    }
+}
+
+/** iOS-style slider for how see-through the glass is: less on the start side, more on the end side. */
+@Composable
+private fun ClaritySlider(value: Float, onChange: (Float) -> Unit, onDone: () -> Unit) {
+    val p = LocalPalette.current
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val change by androidx.compose.runtime.rememberUpdatedState(onChange)
+    val done by androidx.compose.runtime.rememberUpdatedState(onDone)
+    val cur by androidx.compose.runtime.rememberUpdatedState(value)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        // A solid square for "less", a see-through one for "more".
+        Box(Modifier.size(14.dp).background(p.secondaryLabel, RoundedCornerShape(4.dp)))
+        Spacer(Modifier.width(12.dp))
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            Modifier
+                .weight(1f)
+                .height(30.dp)
+                .pointerInput(rtl) {
+                    fun at(x: Float): Float { val f = (x / size.width).coerceIn(0f, 1f); return if (rtl) 1f - f else f }
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        change(at(down.position.x))
+                        var last = cur
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val c = ev.changes.firstOrNull() ?: break
+                            if (!c.pressed) break
+                            val v = at(c.position.x)
+                            // A tick at the standard look.
+                            if ((last - .5f) * (v - .5f) <= 0f && last != v) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            last = v
+                            change(v)
+                            c.consume()
+                        }
+                        done()
+                    }
+                },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val w = maxWidth
+            Box(Modifier.fillMaxWidth().height(4.dp).background(p.fill, RoundedCornerShape(2.dp)))
+            Box(Modifier.width(w * value).height(4.dp).background(p.blue, RoundedCornerShape(2.dp)))
+            Box(
+                Modifier
+                    .offset(x = (w - 28.dp) * value)
+                    .size(28.dp)
+                    .shadow(3.dp, CircleShape)
+                    .background(Color.White, CircleShape)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.size(14.dp).border(1.5.dp, p.secondaryLabel, RoundedCornerShape(4.dp)))
     }
 }

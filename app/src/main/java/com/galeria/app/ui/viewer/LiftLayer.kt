@@ -85,7 +85,8 @@ fun LiftLayer(cut: Lift.Cutout, fit: Rect, onPlaced: (Rect) -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .onGloballyPositioned { c -> placed(r.translate(c.positionInRoot())) }
+            // Where the subject is on screen (the photo may be scaled to fill it).
+            .onGloballyPositioned { c -> placed(Rect(c.localToRoot(r.topLeft), c.localToRoot(r.bottomRight))) }
             .drawBehind {
                 val s = 1f + .035f * rise.value
                 val c = r.center
