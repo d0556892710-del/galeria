@@ -369,6 +369,15 @@ jobs:
           for i, line in enumerate(['שלום עולם', 'קפה הפוך']):
               t = line if rtl else line[::-1]; w = d.textlength(t, font=f); d.text(((1400 - w) / 2, 220 + i * 260), t, fill=(20, 20, 20), font=f)
           im.save('hebrew.jpg', quality=95)"
+          # A tall photo (3:4, like a phone camera's) to see it open filling the screen.
+          python3 -c "
+          from PIL import Image, ImageDraw, ImageFont
+          im = Image.new('RGB', (900, 1200)); d = ImageDraw.Draw(im)
+          for y in range(1200): d.line([(0, y), (900, y)], fill=(40 + y // 8, 90, 200 - y // 8))
+          f = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 70)
+          for t, y in [('TOP', 20), ('LEFT', 560), ('BOTTOM', 1100)]: d.text((20 if t == 'LEFT' else 330, y), t, fill='white', font=f)
+          d.text((700, 560), 'RIGHT', fill='white', font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 50))
+          im.save('portrait.jpg', quality=95)"
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

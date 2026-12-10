@@ -57,6 +57,13 @@ sh(f"am force-stop {PKG}"); adb("logcat", "-c")
 sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1"); time.sleep(8)
 tap("Cancel"); shot("01_library")
 ok = True
+# ---- Zoom Photos to Fill: a tall photo opens filling the screen, under the buttons ----
+print("== fill", flush=True)
+open_photo(media_id("portrait")); time.sleep(3); shot("fill_1_portrait")
+W, H = [int(v) for v in re.search(r"(\d+)x(\d+)", sh("wm size")).groups()]
+sh(f"input tap {W // 2} {H // 2}"); time.sleep(1.5); shot("fill_2_no_buttons")
+sh(f"input tap {W // 2} {H // 2}"); time.sleep(1)
+sh("input keyevent 4"); time.sleep(2)
 for name, expect in [("astronaut", True), ("coffee", True), ("brick", False)]:
     mid = media_id(name); print(f"== {name} (id {mid}), expect hexagon: {expect}", flush=True)
     adb("logcat", "-c"); open_photo(mid); time.sleep(3)
