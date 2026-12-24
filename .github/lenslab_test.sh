@@ -45,6 +45,16 @@ up $T0; sleep 2; shot 03_he_dark_rest_library
 down $T1; sleep 1.5; shot 04_he_dark_hold_collections
 up $T1; sleep 2
 
+# White headings right above the bar (as in the iPhone shots): scroll Collections a little.
+start --es lang he --ei tab 1
+adb shell input swipe 540 1500 540 1180 900; sleep 1.5
+shot 04b_he_heading_rest
+down $T0; sleep 1.5; shot 04c_he_heading_hold_library; up $T0; sleep 2
+start --es lang he --ei tab 1 --ef timescale 0.05
+adb shell input swipe 540 1500 540 1180 900; sleep 1.5
+down $T0; up $T0
+for i in 01 02 03 04 05 06 07 08; do shot 04d_he_heading_slow_$i; sleep 0.45; done
+
 # Slow motion (1/20 speed): tap Library and photograph the trip.
 start --es lang he --ei tab 1 --ef timescale 0.05
 down $T0; up $T0

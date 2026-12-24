@@ -89,7 +89,9 @@ half4 main(float2 xy) {
     }
     float cover = clamp(0.5 - d, 0.0, 1.0);
     float rim = 1.0 - clamp(-d / band, 0.0, 1.0);
-    float bend = rim * rim;
+    // Cubic: the outer edge of the bevel squeezes a wide strip of what lies outside into a
+    // thin band (the thick-glass rim on iPhone), the inner part bends only a little.
+    float bend = rim * rim * rim;
     float2 src = center + p / zoom + n * (refr * bend);
     float2 tot = src - xy;
     float dd = disp * rim;

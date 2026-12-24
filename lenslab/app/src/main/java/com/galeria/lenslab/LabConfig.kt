@@ -22,13 +22,13 @@ class Knob(val key: String, val label: String, val min: Float, val max: Float, v
 @Stable
 class LabConfig {
     val zoom = Knob("zoom", "Magnification", 1f, 1.6f, 1.2f)
-    val refraction = Knob("refr", "Rim refraction (dp)", 0f, 32f, 14f, 1)
-    val band = Knob("band", "Bevel width", .2f, 1f, .62f)
-    val dispersion = Knob("disp", "Rainbow (dispersion)", 0f, .7f, .3f)
+    val refraction = Knob("refr", "Rim refraction (dp)", 0f, 40f, 22f, 1)
+    val band = Knob("band", "Bevel width", .15f, 1f, .42f)
+    val dispersion = Knob("disp", "Rainbow (dispersion)", 0f, 1f, .5f)
     val highlight = Knob("spec", "Highlights", 0f, 1.6f, 1f)
     val liftW = Knob("liftW", "Lifted width (× tab)", 1f, 1.45f, 1.17f)
     val liftH = Knob("liftH", "Lifted height (× bar)", 1f, 1.45f, 1.14f)
-    val stretch = Knob("stretch", "Stretch while moving", 0f, 1f, .45f)
+    val stretch = Knob("stretch", "Stretch while moving", 0f, 1f, .28f)
     val moveK = Knob("moveK", "Move spring (stiffness)", 100f, 900f, 330f, 0)
     val moveDamp = Knob("moveD", "Move damping", .4f, 1.1f, .8f)
     val liftK = Knob("liftK", "Lift spring (stiffness)", 150f, 1200f, 520f, 0)
@@ -45,7 +45,10 @@ class LabConfig {
 
     fun load(c: Context) {
         val p = c.getSharedPreferences("lab", Context.MODE_PRIVATE)
-        knobs.forEach { it.value = p.getFloat(it.key, it.def).coerceIn(it.min, it.max) }
+        // Values saved under older defaults are dropped, so a new version starts from its own.
+        if (p.getInt("defaults", 0) == DEFAULTS) {
+            knobs.forEach { it.value = p.getFloat(it.key, it.def).coerceIn(it.min, it.max) }
+        }
         showStats = p.getBoolean("stats", true)
         force120 = p.getBoolean("force120", true)
     }
@@ -53,10 +56,14 @@ class LabConfig {
     fun save(c: Context) {
         val e = c.getSharedPreferences("lab", Context.MODE_PRIVATE).edit()
         knobs.forEach { e.putFloat(it.key, it.value) }
-        e.putBoolean("stats", showStats).putBoolean("force120", force120).apply()
+        e.putInt("defaults", DEFAULTS).putBoolean("stats", showStats).putBoolean("force120", force120).apply()
     }
 
     fun reset() = knobs.forEach { it.value = it.def }
+
+    private companion object {
+        const val DEFAULTS = 2
+    }
 
     /** The current values as one line, to paste back into the chat. */
     fun summary(): String = knobs.joinToString("  ") { "${it.key}=${it.text()}" }
