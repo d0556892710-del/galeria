@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -354,16 +355,19 @@ private class LensNode(var e: LensElement) : Modifier.Node(), DrawModifierNode, 
         p.shadow = cfg.shadow.value * lift01 * col.shadowScale
         p.hlBg = 0f
 
+        // Recorded with a plain Density: reading the density inside a record started from a node's
+        // draw scope loops forever in Compose 1.7 (StackOverflowError), and [drawItem] may read it.
+        val dens = Density(density, fontScale)
         // Pass 1: the glass, over everything under it.
         gL.renderEffect = LensFx.effect(gs, p, glyphs = false).asComposeRenderEffect()
-        gL.record(IntSize(lw, lh)) {
+        gL.record(dens, layoutDirection, IntSize(lw, lh)) {
             translate(-left, -top) { under(this, origin) }
         }
         translate(left, top) { drawLayer(gL) }
 
         // Pass 2: the items in the selection colour, bent the same way.
         yL.renderEffect = LensFx.effect(ys, p, glyphs = true).asComposeRenderEffect()
-        yL.record(IntSize(lw, lh)) {
+        yL.record(dens, layoutDirection, IntSize(lw, lh)) {
             translate(-left, -top) { items(true, w, h) }
         }
         translate(left, top) { drawLayer(yL) }

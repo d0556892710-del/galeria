@@ -189,6 +189,11 @@ fun LibraryTabsLens(backdrop: Backdrop?, glass: LayerRecorder, selected: Int, on
     val colors = lensColors(p.dark, p.blue, p.label)
     val under = remember(backdrop, glass) { lensUnder(backdrop, glass) }
     val subscribe = remember(backdrop) { lensSubscribe(backdrop) }
+    // Sizes in pixels, worked out here: the item is also drawn inside the lens's layer.
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val boxW = with(d) { 27.dp.toPx() }
+    val boxH = with(d) { 24.dp.toPx() }
+    val gap = with(d) { 1.dp.toPx() }
     LensSelector(
         count = 2,
         selected = selected,
@@ -203,10 +208,8 @@ fun LibraryTabsLens(backdrop: Backdrop?, glass: LayerRecorder, selected: Int, on
     ) { i, c, _, inLens ->
         // Icon over label, as the tabs always were: a 27 × 24 dp icon box, 1 dp gap.
         val tint = if (inLens) colors.accent else colors.glyph
-        val boxW = 27.dp.toPx()
-        val boxH = 24.dp.toPx()
         val t = texts[i]
-        val total = boxH + 1.dp.toPx() + t.size.height
+        val total = boxH + gap + t.size.height
         val top = c.y - total / 2f
         val painter = icons[i]
         val isz = painter.intrinsicSize
@@ -216,7 +219,7 @@ fun LibraryTabsLens(backdrop: Backdrop?, glass: LayerRecorder, selected: Int, on
         translate(c.x - iw / 2f, top + (boxH - ih) / 2f) {
             with(painter) { draw(androidx.compose.ui.geometry.Size(iw, ih), colorFilter = ColorFilter.tint(tint)) }
         }
-        drawText(t, color = tint, topLeft = Offset(c.x - t.size.width / 2f, top + boxH + 1.dp.toPx()))
+        drawText(t, color = tint, topLeft = Offset(c.x - t.size.width / 2f, top + boxH + gap))
     }
 }
 
