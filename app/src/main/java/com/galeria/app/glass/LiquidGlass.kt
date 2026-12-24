@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
@@ -39,6 +40,7 @@ import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.galeria.app.glass.lens.LensFx
 import com.galeria.app.ui.theme.GlassLook
 import kotlin.math.max
 import kotlin.math.min
@@ -207,7 +209,9 @@ private class GlassNode(
 ) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
     private var effectLayer: GraphicsLayer? = null
     private var pos = Offset.Zero
+    private var rootW = 0f
     private var shader: Any? = null
+    private var lensShader: Any? = null
     private var effectKey: Any? = null
     private var effect: androidx.compose.ui.graphics.RenderEffect? = null
     private val listener: () -> Unit = { if (isAttached) invalidateDraw() }
@@ -234,6 +238,7 @@ private class GlassNode(
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         val p = coordinates.positionInRoot()
+        rootW = coordinates.findRootCoordinates().size.width.toFloat()
         if (p != pos) {
             pos = p; invalidateDraw()
         }
@@ -252,11 +257,26 @@ private class GlassNode(
         clipPath(path) {
             if (src != null && el != null && GlassFx.supported) {
                 val blurPx = l.blurDp * density
-                val pad = max(8f, blurPx * 2.5f).roundToInt()
-                val key = listOf(size.width.roundToInt(), size.height.roundToInt(), radius.roundToInt(), l, density)
+                // The lens optics on this surface (Glass page): read here, so a change redraws at once.
+                val sys = SystemLens.config
+                val lensOn = sys.surfaceOn && Build.VERSION.SDK_INT >= 33 && LensFx.available
+                val rimPx = if (lensOn) sys.surfRefr.value * density * l.refraction else 0f
+                val pad = max(max(8f, blurPx * 2.5f), rimPx * 1.6f + 4f * density).roundToInt()
+                // The light comes from a little further round for a surface further along the screen.
+                val across = if (rootW > 0f) ((pos.x + size.width / 2f) / rootW - .5f) else 0f
+                val angle = -.785f + across * 1.2f
+                val key = listOf(
+                    size.width.roundToInt(), size.height.roundToInt(), radius.roundToInt(), l, density, lensOn,
+                    if (lensOn) listOf(sys.surfRefr.value, sys.surfBand.value, sys.surfDisp.value, sys.surfSpec.value, (angle * 50f).roundToInt()) else null,
+                )
                 if (key != effectKey || effect == null) {
                 var inner: android.graphics.RenderEffect? = null
-                if (GlassFx.refractionSupported && l.refraction > 0f) {
+                var lensFx: android.graphics.RenderEffect? = null
+                if (lensOn && Build.VERSION.SDK_INT >= 33) {
+                    val sh = lensShader ?: LensFx.newShader().also { lensShader = it }
+                    if (sh != null) lensFx = LensFx.surface(sh, sys, size.width, size.height, pad.toFloat(), radius, angle, density, l.refraction)
+                }
+                if (lensFx == null && GlassFx.refractionSupported && l.refraction > 0f) {
                     try {
                         val sh = (shader as? RuntimeShader) ?: GlassFx.newShader().also { shader = it }
                         val bezel = min(20f * density, min(size.width, size.height) * .36f)
@@ -266,7 +286,9 @@ private class GlassNode(
                         GlassFx.shaderFailed = true; inner = null
                     }
                 }
-                effect = GlassFx.blurSat(blurPx, l.saturation, inner).asComposeRenderEffect()
+                val base = GlassFx.blurSat(blurPx, l.saturation, inner)
+                // Blur first, then the lens: the rim bends and splits the already-softened backdrop.
+                effect = (if (lensFx != null && Build.VERSION.SDK_INT >= 31) android.graphics.RenderEffect.createChainEffect(lensFx, base) else base).asComposeRenderEffect()
                 effectKey = key
                 }
                 if (el.renderEffect !== effect) el.renderEffect = effect

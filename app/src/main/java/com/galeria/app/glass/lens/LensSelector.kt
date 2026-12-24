@@ -1,0 +1,371 @@
+package com.galeria.app.glass.lens
+
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.requireGraphicsContext
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/** Colours of a lens selector. [pill] is the resting selection (darker than the bar on iPhone). */
+data class LensColors(
+    val glyph: Color,
+    val accent: Color,
+    val pill: Color,
+    val shadowScale: Float = 1f,
+)
+
+/** iPhone's values, measured from iOS 26 Photos screenshots. */
+fun lensColors(dark: Boolean, accent: Color, glyph: Color): LensColors =
+    if (dark) LensColors(glyph, accent, Color(0xFF1C1C1E).copy(alpha = .96f), 1f)
+    else LensColors(glyph, accent, Color.Black.copy(alpha = .075f), .6f)
+
+/**
+ * Records what an element draws (a bar's glass, say) into a layer, so a lens above it can show
+ * it under the glass.
+ */
+class LayerRecorder {
+    var layer: GraphicsLayer? = null
+        internal set
+}
+
+fun Modifier.recordInto(r: LayerRecorder): Modifier = this.then(RecordElement(r))
+
+private data class RecordElement(val r: LayerRecorder) : ModifierNodeElement<RecordNode>() {
+    override fun create() = RecordNode(r)
+    override fun update(node: RecordNode) { node.r = r; node.r.layer = node.layer }
+    override fun InspectorInfo.inspectableProperties() { name = "recordInto" }
+}
+
+private class RecordNode(var r: LayerRecorder) : Modifier.Node(), DrawModifierNode {
+    var layer: GraphicsLayer? = null
+    override fun onAttach() {
+        layer = requireGraphicsContext().createGraphicsLayer().also { r.layer = it }
+    }
+    override fun onDetach() {
+        layer?.let {
+            if (r.layer === it) r.layer = null
+            requireGraphicsContext().releaseGraphicsLayer(it)
+        }
+        layer = null
+    }
+    override fun ContentDrawScope.draw() {
+        val l = layer ?: return drawContent()
+        l.record { this@draw.drawContent() }
+        drawLayer(l)
+    }
+}
+
+/**
+ * A row of [count] equal items (tabs, segments) whose selection is the iOS 26 glass lens: a flat
+ * pill at rest; touched, it lifts into a magnifying lens that follows the finger, bends and splits
+ * light at its rim, stretches while it moves and lands with a wobble.
+ *
+ * The selector draws the items itself, through [drawItem] (once for everything outside the lens,
+ * once in the selection colour for what is under it). [under] draws whatever lies beneath the
+ * selector (the page and the bar's glass), in the selector's own coordinates; [origin] is the
+ * selector's position in the window. [subscribe] lets the selector redraw when that changes.
+ */
+@Composable
+fun LensSelector(
+    count: Int,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    config: LensConfig,
+    colors: LensColors,
+    labels: List<String>,
+    modifier: Modifier = Modifier,
+    inset: Dp = 4.dp,
+    under: (DrawScope.(origin: Offset) -> Unit)? = null,
+    subscribe: ((() -> Unit) -> (() -> Unit))? = null,
+    drawItem: DrawScope.(index: Int, center: Offset, itemSize: Size, inLens: Boolean) -> Unit,
+) {
+    val density = LocalDensity.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val view = LocalView.current
+    val motion = remember(config) { LensMotion(config) }
+    val select by rememberUpdatedState(onSelect)
+    val insetPx = with(density) { inset.toPx() }
+
+    SideEffect { if (!motion.pressed && motion.selected != selected) motion.select(selected) }
+    DisposableEffect(motion, view) {
+        motion.onCross = { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+        motion.onRelease = { select(it) }
+        onDispose { motion.onCross = null; motion.onRelease = null }
+    }
+    // Runs only while something moves; at rest it waits for a touch.
+    LaunchedEffect(motion) {
+        var last = 0L
+        while (true) {
+            if (motion.atRest()) {
+                last = 0L
+                motion.wake.receive()
+            }
+            withFrameNanos { now ->
+                val dt = if (last == 0L) 1f / 120f else ((now - last) / 1e9f).coerceIn(0f, .05f)
+                last = now
+                motion.step(dt)
+            }
+        }
+    }
+
+    Box(
+        modifier
+            .onSizeChanged { s ->
+                val w = s.width.toFloat()
+                val itemW = (w - 2f * insetPx) / count
+                val c = FloatArray(count) { i -> if (rtl) w - insetPx - itemW * (i + .5f) else insetPx + itemW * (i + .5f) }
+                motion.layout(c, itemW, density.density)
+            }
+            .graphicsLayer()
+            .then(LensElement(motion, config, colors, count, insetPx, rtl, under, subscribe, drawItem))
+            .pointerInput(motion) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    motion.press(down.position.x)
+                    down.consume()
+                    try {
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) break
+                            motion.drag(ch.position.x)
+                            ch.consume()
+                        }
+                    } finally {
+                        motion.release()
+                    }
+                }
+            }
+    ) {
+        // For TalkBack and UI tests: one invisible node per item, in reading order.
+        Row(Modifier.fillMaxSize()) {
+            for (i in 0 until count) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .semantics {
+                            role = Role.Tab
+                            this.selected = i == selected
+                            contentDescription = labels.getOrElse(i) { "" }
+                            onClick { select(i); true }
+                        }
+                )
+            }
+        }
+    }
+}
+
+private data class LensElement(
+    val motion: LensMotion,
+    val config: LensConfig,
+    val colors: LensColors,
+    val count: Int,
+    val inset: Float,
+    val rtl: Boolean,
+    val under: (DrawScope.(Offset) -> Unit)?,
+    val subscribe: ((() -> Unit) -> (() -> Unit))?,
+    val drawItem: DrawScope.(Int, Offset, Size, Boolean) -> Unit,
+) : ModifierNodeElement<LensNode>() {
+    override fun create() = LensNode(this)
+    override fun update(node: LensNode) = node.update(this)
+    override fun InspectorInfo.inspectableProperties() { name = "lensSelector" }
+}
+
+private class LensNode(var e: LensElement) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
+    private var glassL: GraphicsLayer? = null
+    private var glyphL: GraphicsLayer? = null
+    private var glassSh: Any? = null
+    private var glyphSh: Any? = null
+    private var origin = Offset.Zero
+    private var unsubscribe: (() -> Unit)? = null
+    private val p = LensParams()
+    private val listener: () -> Unit = { if (isAttached) invalidateDraw() }
+
+    fun update(n: LensElement) {
+        if (n.subscribe !== e.subscribe && isAttached) {
+            unsubscribe?.invoke(); unsubscribe = n.subscribe?.invoke(listener)
+        }
+        e = n
+        invalidateDraw()
+    }
+
+    override fun onAttach() {
+        val g = requireGraphicsContext()
+        glassL = g.createGraphicsLayer().also { it.clip = true }
+        glyphL = g.createGraphicsLayer().also { it.clip = true }
+        glassSh = LensFx.newShader()
+        glyphSh = LensFx.newShader()
+        unsubscribe = e.subscribe?.invoke(listener)
+    }
+
+    override fun onDetach() {
+        unsubscribe?.invoke(); unsubscribe = null
+        val g = requireGraphicsContext()
+        glassL?.let { g.releaseGraphicsLayer(it) }
+        glyphL?.let { g.releaseGraphicsLayer(it) }
+        glassL = null; glyphL = null
+    }
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        val o = coordinates.positionInRoot()
+        if (o != origin) {
+            origin = o; invalidateDraw()
+        }
+    }
+
+    private fun center(i: Int, w: Float): Float {
+        val itemW = (w - 2f * e.inset) / e.count
+        return if (e.rtl) w - e.inset - itemW * (i + .5f) else e.inset + itemW * (i + .5f)
+    }
+
+    /** The items, in the selector's coordinates (also when drawn into a lens layer). */
+    private fun DrawScope.items(inLens: Boolean, w: Float, h: Float) {
+        val itemSize = Size((w - 2f * e.inset) / e.count, h - 2f * e.inset)
+        for (i in 0 until e.count) e.drawItem(this, i, Offset(center(i, w), h / 2f), itemSize, inLens)
+    }
+
+    private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        if (size.width < 1f || size.height < 1f) return
+        val m = e.motion
+        val cfg = e.config
+        val col = e.colors
+        val dp = density
+        val w = size.width
+        val h = size.height
+        val itemW = (w - 2f * e.inset) / e.count
+
+        // Everything outside the lens, in the normal colour.
+        items(false, w, h)
+
+        val lift = m.lift.coerceIn(-.2f, 1.25f)
+        val lift01 = lift.coerceIn(0f, 1f)
+        val st = m.stretch
+        val s = abs(st)
+        // Resting pill: one item, inset inside the bar. Lifted (measured on iPhone): 1.17 × item,
+        // 1.14 × bar, a capsule with fuller ends. Moving: a little longer, flatter, rounder.
+        val lw0 = lerp(itemW, itemW * cfg.liftW.value, lift) * (1f + .55f * s)
+        val lh0 = lerp(h - 2f * e.inset, h * cfg.liftH.value, lift) * (1f - .30f * s)
+        val cx = m.x
+        val cy = h / 2f
+        val ry = lh0 / 2f
+        val rx = lerp(lh0 / 2f, lw0 / 2f, (cfg.round.value * lift01 + .9f * s).coerceIn(0f, 1f)).coerceAtMost(lw0 / 2f)
+
+        val gL = glassL
+        val yL = glyphL
+        val gs = glassSh
+        val ys = glyphSh
+        val under = e.under
+        if (Build.VERSION.SDK_INT < 33 || gs == null || ys == null || gL == null || yL == null || under == null) {
+            // No AGSL (or nothing to bend): a pill that grows, without bending what is under it.
+            val path = Path().apply { addRoundRect(RoundRect(cx - lw0 / 2f, cy - lh0 / 2f, cx + lw0 / 2f, cy + lh0 / 2f, CornerRadius(rx, ry))) }
+            clipPath(path) {
+                drawRect(col.pill.copy(alpha = col.pill.alpha * (1f - lift01)))
+                drawRect(Color.White.copy(alpha = .08f * lift01))
+                items(true, w, h)
+            }
+            drawPath(path, Color.White.copy(alpha = .25f * lift01), style = Stroke(1.2f * dp))
+            return
+        }
+
+        val margin = max(cfg.refraction.value * dp * 1.6f, 16f * dp) + 12f * dp
+        val left = floor(cx - lw0 / 2f - margin)
+        val top = floor(cy - lh0 / 2f - margin)
+        val lw = ceil(lw0 + 2f * margin).toInt() + 1
+        val lh = ceil(lh0 + 2f * margin).toInt() + 1
+
+        // The light turns as the lens travels along the bar and tips with its speed.
+        val angle = -.785f + (cx - w / 2f) / w * 1.4f + st * 1.2f
+
+        p.width = lw.toFloat(); p.height = lh.toFloat()
+        p.cx = cx - left; p.cy = cy - top
+        p.hw = lw0 / 2f; p.hh = lh0 / 2f
+        p.rx = rx; p.ry = ry
+        p.zoom = 1f + (cfg.zoom.value - 1f) * lift01
+        p.refr = cfg.refraction.value * dp * lift01
+        p.band = min(lw0, lh0) / 2f * cfg.band.value
+        p.disp = cfg.dispersion.value * lift01 * (1f + .5f * s)
+        p.lx = cos(angle); p.ly = sin(angle)
+        p.spec = cfg.highlight.value
+        p.dp = dp
+        p.tr = col.pill.red; p.tg = col.pill.green; p.tb = col.pill.blue
+        p.ta = col.pill.alpha * (1f - lift01)
+        p.lift = lift01
+        p.shadow = cfg.shadow.value * lift01 * col.shadowScale
+        p.hlBg = 0f
+
+        // Pass 1: the glass, over everything under it.
+        gL.renderEffect = LensFx.effect(gs, p, glyphs = false).asComposeRenderEffect()
+        gL.record(IntSize(lw, lh)) {
+            translate(-left, -top) { under(this, origin) }
+        }
+        translate(left, top) { drawLayer(gL) }
+
+        // Pass 2: the items in the selection colour, bent the same way.
+        yL.renderEffect = LensFx.effect(ys, p, glyphs = true).asComposeRenderEffect()
+        yL.record(IntSize(lw, lh)) {
+            translate(-left, -top) { items(true, w, h) }
+        }
+        translate(left, top) { drawLayer(yL) }
+    }
+}

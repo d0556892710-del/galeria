@@ -98,6 +98,7 @@
     <string name="theme_light">בהיר</string>
     <string name="theme_dark">כהה</string>
     <string name="liquid_glass">Liquid Glass</string>
+    <string name="glass_lens">זכוכית ועדשה</string>
     <string name="glass_clear">שקוף</string>
     <string name="glass_tinted">עמום</string>
     <string name="glass_footer">בחר את סוג הזכוכית של הכפתורים והסרגלים, וכמה היא שקופה.</string>

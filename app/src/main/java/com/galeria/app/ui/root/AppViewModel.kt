@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -54,6 +55,7 @@ sealed class Page(val locked: Boolean = false) {
     data object Hidden : Page(locked = true)
     data object Deleted : Page(locked = true)
     data object Settings : Page()
+    data object Glass : Page()
     // Collections section pages
     data object AllAlbums : Page()
     data object MediaTypesList : Page()
@@ -197,6 +199,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() = repo.refresh(0)
 
     // ---------- settings ----------
+    init {
+        // The glass is one shared, live config: read from disk once; after that the Glass page
+        // changes it in place (everything redraws at once) and saves it.
+        viewModelScope.launch {
+            val first = savedSettings.first { it != null }
+            if (!com.galeria.app.glass.SystemLens.loaded) {
+                com.galeria.app.glass.SystemLens.config.decode(first?.lens)
+                com.galeria.app.glass.SystemLens.loaded = true
+            }
+        }
+    }
+    fun saveLens() = viewModelScope.launch { store.setLens(com.galeria.app.glass.SystemLens.config.encode()) }
     fun setTheme(t: ThemeMode) = viewModelScope.launch { store.setTheme(t) }
     fun setGlass(g: GlassMode) = viewModelScope.launch { store.setGlass(g) }
     fun setGlassClarity(v: Float) = viewModelScope.launch { store.setGlassClarity(v) }
@@ -296,7 +310,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Page.Duplicates -> duplicates(lib)
         Page.Hidden -> hidden
         Page.Deleted -> trashed.sortedBy { it.expiresAt }
-        Page.Settings -> emptyList()
+        Page.Settings, Page.Glass -> emptyList()
     }
 
     /** In each group of identical photos, everything except the best copy (largest, favourite, oldest). */

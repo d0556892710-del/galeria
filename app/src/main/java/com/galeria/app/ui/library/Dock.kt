@@ -46,6 +46,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import com.galeria.app.glass.SystemLens
+import com.galeria.app.glass.lens.LayerRecorder
+import com.galeria.app.glass.lens.LensSelector
+import com.galeria.app.glass.lens.lensColors
+import com.galeria.app.glass.lens.recordInto
+import com.galeria.app.glass.lensSubscribe
+import com.galeria.app.glass.lensUnder
 import com.galeria.app.R
 import com.galeria.app.glass.Backdrop
 import com.galeria.app.ui.components.GlassSurface
@@ -96,40 +110,32 @@ fun Dock(
         val accW = (w - tabsW - searchW - gap - gap2).coerceAtLeast(0.dp)
         Row(verticalAlignment = Alignment.CenterVertically) {
             // ---- tabs ----
-            GlassSurface(backdrop, Modifier.width(tabsW).height(tabsH), RoundedCornerShape(50)) {
-                if (shrink < .99f) {
-                    val selX by animateDpAsState(if (tab == Tab.Library) 0.dp else 87.dp, spring(dampingRatio = .72f, stiffness = 480f), label = "tabsel")
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(4.dp)
-                            .graphicsLayer { alpha = 1f - shrink }
-                    ) {
+            // The bar's glass is recorded so the lens can show it under the glass; the tabs and the
+            // lens are drawn over it by the LensSelector (never inside the glass, or it would see itself).
+            val barRec = remember { LayerRecorder() }
+            Box(Modifier.width(tabsW).height(tabsH)) {
+                GlassSurface(backdrop, Modifier.fillMaxSize().recordInto(barRec), RoundedCornerShape(50)) {
+                    if (shrink > .01f) {
+                        val label = stringResource(R.string.show_tab_bar)
                         Box(
                             Modifier
-                                .offset(x = selX)
-                                .width(87.dp)
-                                .fillMaxHeight()
-                                .background(if (p.dark) Color.White.copy(alpha = .14f) else Color.Black.copy(alpha = .068f), RoundedCornerShape(50))
-                        )
-                        Row {
-                            TabItem(Sym.library, stringResource(R.string.tab_library), tab == Tab.Library) { onTab(Tab.Library) }
-                            TabItem(Sym.collections, stringResource(R.string.tab_collections), tab == Tab.Collections) { onTab(Tab.Collections) }
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = shrink }
+                                .pressable(role = Role.Button) { if (mode == DockMode.Search) onSearchClose() else onExpand() }
+                                .semantics { contentDescription = label },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(if (tab == Tab.Library) Sym.library else Sym.collections, null, Modifier.size(width = 26.dp, height = 23.dp), tint = p.blue)
                         }
                     }
                 }
-                if (shrink > .01f) {
-                    val label = stringResource(R.string.show_tab_bar)
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { alpha = shrink }
-                            .pressable(role = Role.Button) { if (mode == DockMode.Search) onSearchClose() else onExpand() }
-                            .semantics { contentDescription = label },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(if (tab == Tab.Library) Sym.library else Sym.collections, null, Modifier.size(width = 26.dp, height = 23.dp), tint = p.blue)
-                    }
+                if (shrink < .99f) {
+                    LibraryTabsLens(
+                        backdrop, barRec,
+                        selected = if (tab == Tab.Library) 0 else 1,
+                        onSelect = { onTab(if (it == 0) Tab.Library else Tab.Collections) },
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - shrink },
+                    )
                 }
             }
             Spacer(Modifier.width(gap))
@@ -137,13 +143,15 @@ fun Dock(
             Box(Modifier.width(accW).height(46.dp)) {
                 val a = compactP * (1f - searchP)
                 if (a > .01f && accW > 40.dp) {
-                    GlassSurface(
-                        backdrop,
+                    val segRec = remember { LayerRecorder() }
+                    Box(
                         Modifier
                             .fillMaxSize()
                             .graphicsLayer { alpha = a; val s = .6f + .4f * a; scaleX = s; scaleY = s },
-                        RoundedCornerShape(50),
-                    ) { ZoomSegments(zoom, onZoom) }
+                    ) {
+                        GlassSurface(backdrop, Modifier.fillMaxSize().recordInto(segRec), RoundedCornerShape(50)) {}
+                        ZoomSegments(zoom, onZoom, backdrop, segRec)
+                    }
                 }
             }
             Spacer(Modifier.width(gap2))
@@ -166,58 +174,86 @@ fun Dock(
     }
 }
 
+/**
+ * Library | Collections with the glass lens, drawn over a bar whose glass is recorded in [glass].
+ * Also used live on the Glass settings page.
+ */
 @Composable
-private fun TabItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+fun LibraryTabsLens(backdrop: Backdrop?, glass: LayerRecorder, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    val c = if (selected) p.blue else p.label
-    Column(
-        Modifier
-            .width(87.dp)
-            .fillMaxHeight()
-            .pressable(role = Role.Tab, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(icon, null, Modifier.size(width = 27.dp, height = 24.dp), tint = c)
-        Text(label, style = Type.tabLabel, color = c, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
+    val libLabel = stringResource(R.string.tab_library)
+    val colLabel = stringResource(R.string.tab_collections)
+    val measurer = rememberTextMeasurer()
+    val texts = remember(libLabel, colLabel, measurer) { listOf(measurer.measure(libLabel, Type.tabLabel), measurer.measure(colLabel, Type.tabLabel)) }
+    val icons = listOf(rememberVectorPainter(Sym.library), rememberVectorPainter(Sym.collections))
+    val colors = lensColors(p.dark, p.blue, p.label)
+    val under = remember(backdrop, glass) { lensUnder(backdrop, glass) }
+    val subscribe = remember(backdrop) { lensSubscribe(backdrop) }
+    LensSelector(
+        count = 2,
+        selected = selected,
+        onSelect = onSelect,
+        config = SystemLens.config,
+        colors = colors,
+        labels = listOf(libLabel, colLabel),
+        modifier = modifier,
+        inset = 4.dp,
+        under = under,
+        subscribe = subscribe,
+    ) { i, c, _, inLens ->
+        // Icon over label, as the tabs always were: a 27 × 24 dp icon box, 1 dp gap.
+        val tint = if (inLens) colors.accent else colors.glyph
+        val boxW = 27.dp.toPx()
+        val boxH = 24.dp.toPx()
+        val t = texts[i]
+        val total = boxH + 1.dp.toPx() + t.size.height
+        val top = c.y - total / 2f
+        val painter = icons[i]
+        val isz = painter.intrinsicSize
+        val sc = minOf(boxW / isz.width, boxH / isz.height)
+        val iw = isz.width * sc
+        val ih = isz.height * sc
+        translate(c.x - iw / 2f, top + (boxH - ih) / 2f) {
+            with(painter) { draw(androidx.compose.ui.geometry.Size(iw, ih), colorFilter = ColorFilter.tint(tint)) }
+        }
+        drawText(t, color = tint, topLeft = Offset(c.x - t.size.width / 2f, top + boxH + 1.dp.toPx()))
     }
 }
 
 @Composable
-private fun ZoomSegments(zoom: Zoom, onZoom: (Zoom) -> Unit) {
+private fun ZoomSegments(zoom: Zoom, onZoom: (Zoom) -> Unit, backdrop: Backdrop?, glass: LayerRecorder) {
     val p = LocalPalette.current
     val order = listOf(Zoom.Years, Zoom.Months, Zoom.All)
-    BoxWithConstraints(Modifier.fillMaxSize().padding(3.dp)) {
-        val segW = maxWidth / 3
-        val idx = order.indexOf(zoom)
-        val x by animateDpAsState(segW * idx, spring(dampingRatio = .72f, stiffness = 480f), label = "seg")
-        Box(
-            Modifier
-                .offset(x = x)
-                .width(segW)
-                .fillMaxHeight()
-                .background(if (p.dark) Color.White.copy(alpha = .14f) else Color.Black.copy(alpha = .07f), RoundedCornerShape(50))
-        )
-        Row(Modifier.fillMaxSize()) {
-            order.forEach { z ->
-                val label = stringResource(
-                    when (z) {
-                        Zoom.Years -> R.string.years
-                        Zoom.Months -> R.string.months
-                        Zoom.All -> R.string.all
-                    }
-                )
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .pressable(role = Role.Tab) { onZoom(z) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(label, style = if (z == zoom) Type.subheadSemibold else Type.subhead.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = p.label, maxLines = 1)
-                }
+    val labels = order.map { z ->
+        stringResource(
+            when (z) {
+                Zoom.Years -> R.string.years
+                Zoom.Months -> R.string.months
+                Zoom.All -> R.string.all
             }
-        }
+        )
+    }
+    val measurer = rememberTextMeasurer()
+    val medium = remember(labels, measurer) { labels.map { measurer.measure(it, Type.subhead.copy(fontWeight = FontWeight.Medium)) } }
+    val semi = remember(labels, measurer) { labels.map { measurer.measure(it, Type.subheadSemibold) } }
+    // The selected word stays the label colour (only its weight changes), as on iPhone.
+    val colors = lensColors(p.dark, p.label, p.label)
+    val under = remember(backdrop, glass) { lensUnder(backdrop, glass) }
+    val subscribe = remember(backdrop) { lensSubscribe(backdrop) }
+    LensSelector(
+        count = 3,
+        selected = order.indexOf(zoom),
+        onSelect = { onZoom(order[it]) },
+        config = SystemLens.config,
+        colors = colors,
+        labels = labels,
+        modifier = Modifier.fillMaxSize(),
+        inset = 3.dp,
+        under = under,
+        subscribe = subscribe,
+    ) { i, c, _, inLens ->
+        val t = if (inLens) semi[i] else medium[i]
+        drawText(t, color = p.label, topLeft = Offset(c.x - t.size.width / 2f, c.y - t.size.height / 2f))
     }
 }
 

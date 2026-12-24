@@ -182,6 +182,8 @@ fun SettingsScreen(vm: AppViewModel, backdrop: Backdrop, onBack: () -> Unit) {
                     Spacer(Modifier.height(10.dp))
                     ClaritySlider(clarity, onChange = { clarity = it }, onDone = { vm.setGlassClarity(clarity) })
                 }
+                Divider()
+                NavRow(stringResource(R.string.glass_lens), null) { vm.push(com.galeria.app.ui.root.Page.Glass) }
             }
             Footer(stringResource(R.string.glass_footer))
 
