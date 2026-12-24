@@ -9,3 +9,6 @@
 .cxx
 local.properties
 /app/src/main/assets/models/
+/lenslab/build
+/lenslab/app/build
+/lenslab/gradle/wrapper/gradle-wrapper.jar

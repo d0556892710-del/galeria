@@ -16,6 +16,10 @@ on:
       - '.github/workflows/auto-scenes.yml'
       - '.github/workflows/models-pack.yml'
       - '.github/auto_scenes.py'
+      # Lens Lab is a separate test app with its own workflow.
+      - 'lenslab/**'
+      - '.github/workflows/lenslab.yml'
+      - '.github/lenslab_test.sh'
   pull_request:
     branches: [ main ]
   workflow_dispatch:

@@ -1,0 +1,133 @@
+name: Lens Lab
+
+# The stand-alone test bench for the tab-bar glass lens (lenslab/). Separate from Photos:
+# its own package, its own pre-release; never marked "latest", so the Photos link is untouched.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'lenslab/**'
+      - '.github/workflows/lenslab.yml'
+      - '.github/lenslab_test.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - name: Gradle wrapper jar
+        run: |
+          mkdir -p lenslab/gradle/wrapper
+          curl -L "https://github.com/gradle/gradle/raw/v8.7.0/gradle/wrapper/gradle-wrapper.jar" -o lenslab/gradle/wrapper/gradle-wrapper.jar
+          chmod +x lenslab/gradlew
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-lenslab-${{ hashFiles('lenslab/**/*.gradle*', 'lenslab/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: ${{ runner.os }}-lenslab-
+      - name: Build (release, R8)
+        working-directory: lenslab
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+      - name: Show compile errors
+        if: failure()
+        working-directory: lenslab
+        run: grep -E '^e: |error:|FAILURE|What went wrong' -A3 build.log | head -150 || true
+      - run: cp lenslab/app/build/outputs/apk/release/app-release.apk LensLab.apk && ls -la LensLab.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lenslab-apk
+          path: LensLab.apk
+          retention-days: 30
+
+  virtual-phone:
+    # The APK has no native code: the same file runs on the x86_64 virtual phone and on the POCO.
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      passed: ${{ steps.verdict.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lenslab-apk
+          path: apk
+      - name: Test photos (generated colours and text, nothing personal)
+        run: |
+          command -v convert >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick)
+          mkdir -p testphotos
+          for i in $(seq 1 45); do
+            convert -size 1200x1200 "gradient:#$(openssl rand -hex 3)-#$(openssl rand -hex 3)" -fill white -pointsize 150 -gravity center -annotate 0 "$i" "testphotos/IMG_$i.jpg"
+          done
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Lens on a virtual phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          disk-size: 4G
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash .github/lenslab_test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lenslab-shots
+          path: |
+            lshots
+            lens-result.txt
+          retention-days: 14
+      - name: Results
+        if: always()
+        run: |
+          cat lens-result.txt 2>/dev/null || echo "no result file"
+          cat lens-result.txt >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+      - name: Verdict
+        id: verdict
+        if: always()
+        run: |
+          if grep -q "RESULT: PASS" lens-result.txt; then echo "passed=true" >> $GITHUB_OUTPUT; else echo "passed=false" >> $GITHUB_OUTPUT; fi
+
+  publish:
+    # Only commits marked [publish], and only after the virtual phone passed.
+    needs: virtual-phone
+    if: needs.virtual-phone.outputs.passed == 'true' && contains(github.event.head_commit.message, '[publish]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lenslab-apk
+          path: out
+      - name: Pre-release lenslab-vN (never "latest")
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          CODE=$(grep -oP 'versionCode = \K[0-9]+' lenslab/app/build.gradle.kts)
+          VER=$(grep -oP 'versionName = "\K[^"]+' lenslab/app/build.gradle.kts)
+          if gh release view "lenslab-v$CODE" >/dev/null 2>&1; then
+            echo "lenslab-v$CODE exists; untouched."; exit 0
+          fi
+          cp out/LensLab.apk "LensLab-$VER.apk"
+          gh release create "lenslab-v$CODE" out/LensLab.apk "LensLab-$VER.apk" --prerelease --latest=false \
+            --title "Lens Lab $VER" --notes "Test bench for the tab-bar glass lens (separate app, installs next to Photos). Built from ${GITHUB_SHA::7}."
