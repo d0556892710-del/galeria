@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +48,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -302,7 +305,11 @@ private fun ResetRow(cfg: LensConfig, hebrew: Boolean, pal: LensPagePalette, onS
     }
 }
 
-/** iOS-style slider over a knob's range; right-to-left aware; ticks at the iPhone value. */
+/**
+ * iOS-style slider over a knob's range, right-to-left aware, with a tick at the iPhone value.
+ * As on iPhone, only a sideways drag moves it (by how far the finger moves, without jumping to the
+ * finger); an up-or-down drag scrolls the page, and a tap changes nothing.
+ */
 @Composable
 private fun LensSlider(k: LensKnob, pal: LensPagePalette, onSave: () -> Unit) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -317,25 +324,21 @@ private fun LensSlider(k: LensKnob, pal: LensPagePalette, onSave: () -> Unit) {
             .height(30.dp)
             .semantics { stateDescription = k.text() }
             .pointerInput(k, rtl) {
-                fun at(x: Float): Float {
-                    val g = (x / size.width).coerceIn(0f, 1f)
-                    return k.min + (if (rtl) 1f - g else g) * span
+                fun move(dx: Float) {
+                    val before = k.value
+                    val after = (before + (if (rtl) -dx else dx) / size.width * span).coerceIn(k.min, k.max)
+                    if ((before - k.def) * (after - k.def) < 0f) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    k.value = after
                 }
                 awaitEachGesture {
-                    val down = awaitFirstDown()
-                    k.value = at(down.position.x)
-                    var last = k.value
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val c = ev.changes.firstOrNull() ?: break
-                        if (!c.pressed) break
-                        val v = at(c.position.x)
-                        if ((last - k.def) * (v - k.def) <= 0f && last != v) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        last = v
-                        k.value = v
-                        c.consume()
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var over = 0f
+                    val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, o -> change.consume(); over = o }
+                    if (drag != null) {
+                        move(over)
+                        horizontalDrag(drag.id) { change -> move(change.positionChange().x); change.consume() }
+                        save()
                     }
-                    save()
                 }
             },
         contentAlignment = Alignment.CenterStart,

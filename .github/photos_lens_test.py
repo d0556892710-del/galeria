@@ -58,9 +58,10 @@ def tour(tag, lib, col, months, settings, glass, info):
     bl, bc = find(lib), find(col)
     if bl and bc: drag(bc, bl, f"{tag}_04_drag")
     # Years / Months / All: scroll the library until the bar shrinks.
-    for sw in ("540 900 540 1700 350", "540 1700 540 900 350", "540 900 540 1700 350"):
+    for i, sw in enumerate(("540 800 540 1800 250", "540 1800 540 800 250", "540 800 540 1800 250", "540 1000 540 1900 600")):
         if find(months): break
-        sh(f"input swipe {sw}"); time.sleep(1.5)
+        sh(f"input swipe {sw}"); time.sleep(1.8); shot(f"{tag}_05_swipe_{i}")
+        say("  descs:", [d for t, d, b in nodes() if d][:14])
     bm = find(months)
     if bm:
         shot(f"{tag}_05_compact"); hold(bm, f"{tag}_06_hold_months"); shot(f"{tag}_07_months")
