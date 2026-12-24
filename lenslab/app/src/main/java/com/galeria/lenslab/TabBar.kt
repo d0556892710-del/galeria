@@ -358,8 +358,8 @@ private class LensBarNode(var e: LensBarElement) : Modifier.Node(), DrawModifier
         val s = abs(st)
 
         // Resting pill: one tab, 4 dp inside the bar. Lifted lens: wider than the tab and taller
-        // than the bar (measured on iPhone: 1.17 × tab, 1.14 × bar), rounder than a capsule (its
-        // ends are part of an ellipse). Moving: a little longer and flatter.
+        // than the bar (measured on iPhone: 1.17 × tab, 1.14 × bar), a capsule with slightly fuller ends.
+        // Moving: a little longer and flatter, and closer to an ellipse (as in the mid-move shot).
         val restW = g.tabW
         val restH = g.bar.height - 2f * g.pad
         val w = lerp(restW, g.tabW * cfg.liftW.value, lift) * (1f + .55f * s)
@@ -367,7 +367,7 @@ private class LensBarNode(var e: LensBarElement) : Modifier.Node(), DrawModifier
         val cx = m.x
         val cy = g.bar.center.y
         val ry = h / 2f
-        val rx = lerp(h / 2f, w / 2f, (.55f * lift01 + .6f * s).coerceIn(0f, 1f)).coerceAtMost(w / 2f)
+        val rx = lerp(h / 2f, w / 2f, (cfg.round.value * lift01 + .9f * s).coerceIn(0f, 1f)).coerceAtMost(w / 2f)
 
         val bgSh = lensBg
         val fgSh = lensFg

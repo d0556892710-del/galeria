@@ -28,6 +28,7 @@ class LabConfig {
     val highlight = Knob("spec", "Highlights", 0f, 1.6f, 1f)
     val liftW = Knob("liftW", "Lifted width (× tab)", 1f, 1.45f, 1.17f)
     val liftH = Knob("liftH", "Lifted height (× bar)", 1f, 1.45f, 1.14f)
+    val round = Knob("round", "Lifted roundness (capsule → ellipse)", 0f, 1f, .3f)
     val stretch = Knob("stretch", "Stretch while moving", 0f, 1f, .28f)
     val moveK = Knob("moveK", "Move spring (stiffness)", 100f, 900f, 330f, 0)
     val moveDamp = Knob("moveD", "Move damping", .4f, 1.1f, .8f)
@@ -36,7 +37,7 @@ class LabConfig {
     val shadow = Knob("shadow", "Shadow", 0f, .5f, .16f)
     val barBlur = Knob("blur", "Bar blur (dp)", 0f, 30f, 14f, 1)
 
-    val knobs = listOf(zoom, refraction, band, dispersion, highlight, liftW, liftH, stretch, moveK, moveDamp, liftK, liftDamp, shadow, barBlur)
+    val knobs = listOf(zoom, refraction, band, dispersion, highlight, liftW, liftH, round, stretch, moveK, moveDamp, liftK, liftDamp, shadow, barBlur)
 
     /** 1 = real time; the CI test uses slow motion to catch frames in the middle of a move. */
     var timeScale by mutableFloatStateOf(1f)
@@ -62,7 +63,7 @@ class LabConfig {
     fun reset() = knobs.forEach { it.value = it.def }
 
     private companion object {
-        const val DEFAULTS = 2
+        const val DEFAULTS = 3
     }
 
     /** The current values as one line, to paste back into the chat. */
