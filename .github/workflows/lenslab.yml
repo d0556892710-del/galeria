@@ -43,7 +43,8 @@ jobs:
       - name: Show compile errors
         if: failure()
         working-directory: lenslab
-        run: grep -E '^e: |error:|FAILURE|What went wrong' -A3 build.log | head -150 || true
+        run: |
+          grep -E '^e: |error:|FAILURE|What went wrong' -A3 build.log | head -150 || true
       - run: cp lenslab/app/build/outputs/apk/release/app-release.apk LensLab.apk && ls -la LensLab.apk
       - uses: actions/upload-artifact@v4
         with:
