@@ -179,7 +179,14 @@ fun Dock(
  * Also used live on the Glass settings page.
  */
 @Composable
-fun LibraryTabsLens(backdrop: Backdrop?, glass: LayerRecorder, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun LibraryTabsLens(
+    backdrop: Backdrop?,
+    glass: LayerRecorder,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    holdLifted: Boolean = false,
+) {
     val p = LocalPalette.current
     val libLabel = stringResource(R.string.tab_library)
     val colLabel = stringResource(R.string.tab_collections)
@@ -187,7 +194,7 @@ fun LibraryTabsLens(backdrop: Backdrop?, glass: LayerRecorder, selected: Int, on
     val texts = remember(libLabel, colLabel, measurer) { listOf(measurer.measure(libLabel, Type.tabLabel), measurer.measure(colLabel, Type.tabLabel)) }
     val icons = listOf(rememberVectorPainter(Sym.library), rememberVectorPainter(Sym.collections))
     val colors = lensColors(p.dark, p.blue, p.label)
-    val under = remember(backdrop, glass) { lensUnder(backdrop, glass) }
+    val under = remember(backdrop, glass, p.background) { lensUnder(backdrop, glass, p.background) }
     val subscribe = remember(backdrop) { lensSubscribe(backdrop) }
     // Sizes in pixels, worked out here: the item is also drawn inside the lens's layer.
     val d = androidx.compose.ui.platform.LocalDensity.current
@@ -205,6 +212,7 @@ fun LibraryTabsLens(backdrop: Backdrop?, glass: LayerRecorder, selected: Int, on
         inset = 4.dp,
         under = under,
         subscribe = subscribe,
+        holdLifted = holdLifted,
     ) { i, c, _, inLens ->
         // Icon over label, as the tabs always were: a 27 × 24 dp icon box, 1 dp gap.
         val tint = if (inLens) colors.accent else colors.glyph
@@ -241,7 +249,7 @@ private fun ZoomSegments(zoom: Zoom, onZoom: (Zoom) -> Unit, backdrop: Backdrop?
     val semi = remember(labels, measurer) { labels.map { measurer.measure(it, Type.subheadSemibold) } }
     // The selected word stays the label colour (only its weight changes), as on iPhone.
     val colors = lensColors(p.dark, p.label, p.label)
-    val under = remember(backdrop, glass) { lensUnder(backdrop, glass) }
+    val under = remember(backdrop, glass, p.background) { lensUnder(backdrop, glass, p.background) }
     val subscribe = remember(backdrop) { lensSubscribe(backdrop) }
     LensSelector(
         count = 3,

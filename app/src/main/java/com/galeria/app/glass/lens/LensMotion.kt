@@ -40,6 +40,10 @@ class LensMotion(private val cfg: LensConfig) {
     private var placed = false
     private var under = -1
 
+    /** Keep the lens lifted without a finger (the bubble preview on the Glass page). */
+    var holdLift = false
+        set(v) { if (field != v) { field = v; wake.trySend(Unit) } }
+
     /** The finger crossed into another item (for a light haptic tick). */
     var onCross: (() -> Unit)? = null
     /** The finger was lifted on item i (also when it is already the selected one). */
@@ -120,11 +124,11 @@ class LensMotion(private val cfg: LensConfig) {
 
     fun atRest(): Boolean = !pressed && hold <= 0f &&
         abs(x - targetX) < .25f && abs(vx) < 2f &&
-        abs(lift) < .002f && abs(vLift) < .01f &&
+        abs(lift - liftTarget(x)) < .002f && abs(vLift) < .01f &&
         abs(stretch) < .002f && abs(vStretch) < .01f
 
     private fun liftTarget(cx: Float): Float =
-        if (cfg.enabled && (pressed || hold > 0f || abs(cx - targetX) > itemW * .14f)) 1f else 0f
+        if (holdLift || (cfg.enabled && (pressed || hold > 0f || abs(cx - targetX) > itemW * .14f))) 1f else 0f
 
     fun step(frameSeconds: Float) {
         val dt = frameSeconds * cfg.timeScale

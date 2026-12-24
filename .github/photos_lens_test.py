@@ -33,6 +33,10 @@ def find(*labels):
             if (t.strip() == label or d.strip() == label) and len(b) == 4: return b
     return None
 def mid(b): return ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
+def find_bar(label):
+    """The bar item: the lowest node with this description (the page title can share the word)."""
+    hits = [b for t, d, b in nodes() if d.strip() == label and len(b) == 4]
+    return max(hits, key=lambda b: b[1]) if hits else None
 def tap(*labels):
     b = find(*labels)
     if b: x, y = mid(b); sh(f"input tap {x} {y}"); time.sleep(1.5); return True
@@ -51,18 +55,18 @@ def launch():
 
 def tour(tag, lib, col, months, settings, glass, info):
     launch(); time.sleep(1); shot(f"{tag}_01_library")
-    b = find(col)
+    b = find_bar(col)
     if b: hold(b, f"{tag}_02_hold_collections")
     else: say("no tab", col)
     shot(f"{tag}_03_after_tap")
-    bl, bc = find(lib), find(col)
+    bl, bc = find_bar(lib), find_bar(col)
     if bl and bc: drag(bc, bl, f"{tag}_04_drag")
     # Years / Months / All: scroll the library until the bar shrinks.
     for i, sw in enumerate(("540 800 540 1800 250", "540 1800 540 800 250", "540 800 540 1800 250", "540 1000 540 1900 600")):
-        if find(months): break
+        if find_bar(months): break
         sh(f"input swipe {sw}"); time.sleep(1.8); shot(f"{tag}_05_swipe_{i}")
         say("  descs:", [d for t, d, b in nodes() if d][:14])
-    bm = find(months)
+    bm = find_bar(months)
     if bm:
         shot(f"{tag}_05_compact"); hold(bm, f"{tag}_06_hold_months"); shot(f"{tag}_07_months")
     else: say("no compact bar")
@@ -74,9 +78,9 @@ def tour(tag, lib, col, months, settings, glass, info):
             sh("input swipe 540 1700 540 800 400"); time.sleep(1)
         time.sleep(2); shot(f"{tag}_08_glass_page")
         if tap(info): shot(f"{tag}_09_glass_info")
-        bc2 = find(col)
-        if bc2: hold(bc2, f"{tag}_10_glass_preview_hold")
-        sh("input swipe 540 1900 540 900 500"); time.sleep(1); shot(f"{tag}_11_glass_page_scrolled")
+        # Scroll through the three groups; each one's preview should stay pinned at the top.
+        for i in range(7):
+            sh("input swipe 900 1900 900 1100 700"); time.sleep(1.6); shot(f"{tag}_10_glass_scroll_{i}")
 
 adb("logcat", "-c")
 sh("cmd uimode night yes")
@@ -85,7 +89,7 @@ sh(f"cmd locale set-app-locales {PKG} --user 0 --locales he")
 tour("he_dark", "ספרייה", "אוספים", "חודשים", "הגדרות", "זכוכית ועדשה", "מה זה עושה?")
 sh("cmd uimode night no")
 launch(); shot("he_light_01_library")
-b = find("אוספים")
+b = find_bar("אוספים")
 if b: hold(b, "he_light_02_hold_collections")
 
 log = adb("logcat", "-d").decode("utf-8", "ignore")

@@ -86,8 +86,9 @@ fun DrawScope.drawGlassLens(
     val ys = state.glyphShader
     if (Build.VERSION.SDK_INT < 33 || gs == null || ys == null) {
         val path = Path().apply { addRoundRect(RoundRect(f.cx - w / 2f, f.cy - h / 2f, f.cx + w / 2f, f.cy + h / 2f, CornerRadius(rx, ry))) }
+        val pill = if (cfg.restClear) colors.pillClear else colors.pill
         clipPath(path) {
-            drawRect(colors.pill.copy(alpha = colors.pill.alpha * (1f - lift01)))
+            drawRect(pill.copy(alpha = pill.alpha * (1f - lift01)))
             drawRect(Color.White.copy(alpha = .08f * lift01))
             glyphs()
         }
@@ -106,16 +107,18 @@ fun DrawScope.drawGlassLens(
     p.cx = f.cx - left; p.cy = f.cy - top
     p.hw = w / 2f; p.hh = h / 2f
     p.rx = rx; p.ry = ry
+    val rest = restOptics(cfg)
+    val pill = if (cfg.restClear) colors.pillClear else colors.pill
     p.zoom = 1f + (cfg.zoom.value - 1f) * lift01
-    p.refr = cfg.refraction.value * dp * lift01
+    p.refr = cfg.refraction.value * dp * max(lift01, rest * .7f)
     p.band = min(w, h) / 2f * cfg.band.value
-    p.disp = cfg.dispersion.value * lift01 * (1f + .5f * s)
+    p.disp = cfg.dispersion.value * max(lift01, rest * .5f) * (1f + .5f * s)
     p.lx = cos(angle); p.ly = sin(angle)
     p.spec = cfg.highlight.value
     p.dp = dp
-    p.tr = colors.pill.red; p.tg = colors.pill.green; p.tb = colors.pill.blue
-    p.ta = colors.pill.alpha * (1f - lift01)
-    p.lift = lift01
+    p.tr = pill.red; p.tg = pill.green; p.tb = pill.blue
+    p.ta = pill.alpha * (1f - lift01)
+    p.lift = max(lift01, rest)
     p.shadow = cfg.shadow.value * lift01 * colors.shadowScale
     p.hlBg = 0f
 

@@ -8,6 +8,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,59 +78,139 @@ data class LensPagePalette(
     val body: TextStyle = TextStyle(fontSize = 17.sp),
     val header: TextStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
     val footnote: TextStyle = TextStyle(fontSize = 13.sp),
+    /** The page's background, behind the pinned previews. */
+    val page: Color = Color.Black,
+    val title: TextStyle = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold),
 )
 
 /**
- * Every lens value in grouped, iOS-style rows, each with a ⓘ button that unfolds what it does,
- * what it enlarges and why. Changes show at once (the config is live); [onSave] is called when a
- * slider is let go or a switch flips, to store [LensConfig.encode]. Put it in a scrolling column.
+ * The lens values in three groups, each under its own live preview that stays pinned at the top
+ * while its values scroll beneath it:
+ *  1. Glass everywhere — [generalPreview]: the bar and buttons at rest.
+ *  2. Motion and stretch — [motionPreview]: the lens travelling between tabs by itself.
+ *  3. The bubble — [bubblePreview]: the lens held lifted, to see every optical value at once.
+ * Every value has a ⓘ that unfolds what it does, what it enlarges and why. Changes show at once
+ * (the config is live); [onSave] stores [LensConfig.encode]. Use inside a LazyColumn.
  */
-@Composable
-fun ColumnScope.LensSettingsContent(cfg: LensConfig, pal: LensPagePalette, hebrew: Boolean, onSave: () -> Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+fun LazyListScope.lensSettingsItems(
+    cfg: LensConfig,
+    pal: LensPagePalette,
+    hebrew: Boolean,
+    onSave: () -> Unit,
+    generalPreview: @Composable () -> Unit,
+    motionPreview: @Composable () -> Unit,
+    bubblePreview: @Composable () -> Unit,
+) {
     fun t(he: String, en: String) = if (hebrew) he else en
 
-    Header(t("עדשת הבחירה", "Selection lens"), pal)
-    Group(pal) {
-        SwitchRow(
-            t("עדשת זכוכית בסרגלים", "Glass lens in bars"),
-            t(
-                "כשנוגעים בסרגל (ספרייה / אוספים, שנים / חודשים / הכל), הבחירה מתרוממת לעדשת זכוכית שזזה עם האצבע, מגדילה ומשבירה את מה שמתחתיה, כמו ב-iOS 26. כבוי = הבחירה רק מחליקה, בלי עדשה.",
-                "Touching a bar (Library / Collections, Years / Months / All) lifts the selection into a glass lens that follows your finger, as in iOS 26. Off = the selection only slides.",
-            ),
-            cfg.enabled, hebrew, pal,
-        ) { cfg.enabled = it; onSave() }
-        cfg.lensKnobs.forEach { k -> Divider(pal); KnobRow(k, hebrew, pal, onSave) }
+    // ---- 1. Glass everywhere ----
+    stickyHeader(key = "pv-general") {
+        PinnedPreview(t("הזכוכית בכל הגלריה", "Glass everywhere"), pal, generalPreview)
     }
-    Footer(t("נסה על הסרגל למעלה תוך כדי שינוי: החזק, גרור והקש.", "Try the bar above while you change these: hold, drag and tap."), pal)
-
-    Header(t("צורה וגודל", "Shape and size"), pal)
-    Group(pal) {
-        cfg.shapeKnobs.forEachIndexed { i, k -> if (i > 0) Divider(pal); KnobRow(k, hebrew, pal, onSave) }
-    }
-
-    Header(t("תנועה", "Motion"), pal)
-    Group(pal) {
-        cfg.motionKnobs.forEachIndexed { i, k -> if (i > 0) Divider(pal); KnobRow(k, hebrew, pal, onSave) }
-        Divider(pal)
-        SpeedRow(cfg, hebrew, pal)
+    item(key = "general") {
+        Column {
+            Group(pal) {
+                SwitchRow(
+                    t("זכוכית עבה בכפתורים ובסרגלים", "Thick glass on buttons and bars"),
+                    t(
+                        "אותה אופטיקה של העדשה, על כל משטח זכוכית בגלריה: הכפתורים, הסרגלים, החיפוש וחץ הגלילה. השוליים משבירים את מה שמאחור, וקשת עדינה וברק מופיעים בקצוות. כבוי = זכוכית רגילה (טשטוש וגוון בלבד).",
+                        "The lens optics on every glass surface: buttons, bars, search, the scroll arrows. Off = plain glass (blur and tint only).",
+                    ),
+                    cfg.surfaceOn, hebrew, pal,
+                ) { cfg.surfaceOn = it; onSave() }
+                cfg.surfaceKnobs.forEach { k -> Divider(pal); KnobRow(k, hebrew, pal, onSave) }
+            }
+            Footer(t("סוג הזכוכית (שקוף, כהה, חלבי) ועוצמת השקיפות נבחרים בדף ההגדרות הראשי. בזכוכית שקופה השוליים חזקים יותר, בחלבית עדינים יותר.", "The kind of glass (Clear, Tinted, Frosted) and its transparency are chosen on the main Settings page."), pal)
+            Spacer(Modifier.height(18.dp))
+        }
     }
 
-    Header(t("הזכוכית בכל הגלריה", "Glass everywhere"), pal)
-    Group(pal) {
-        SwitchRow(
-            t("זכוכית עבה בכפתורים ובסרגלים", "Thick glass on buttons and bars"),
-            t(
-                "אותה אופטיקה של העדשה, על כל משטח זכוכית בגלריה: הכפתורים, הסרגלים, החיפוש וחץ הגלילה. השוליים משבירים את מה שמאחור וקשת עדינה וברק מופיעים בקצוות. כבוי = זכוכית רגילה (טשטוש וגוון בלבד).",
-                "The lens optics on every glass surface: buttons, bars, search, the scroll arrows. Off = plain glass (blur and tint only).",
-            ),
-            cfg.surfaceOn, hebrew, pal,
-        ) { cfg.surfaceOn = it; onSave() }
-        cfg.surfaceKnobs.forEach { k -> Divider(pal); KnobRow(k, hebrew, pal, onSave) }
+    // ---- 2. Motion and stretch ----
+    stickyHeader(key = "pv-motion") {
+        PinnedPreview(t("תנועה ומתיחה", "Motion and stretch"), pal, motionPreview)
     }
-    Footer(t("סוג הזכוכית (שקוף, כהה, חלבי) ועוצמת השקיפות נבחרים בדף ההגדרות הראשי. בזכוכית שקופה השוליים חזקים יותר, בחלבית עדינים יותר.", "The kind of glass (Clear, Tinted, Frosted) and its transparency are chosen on the main Settings page."), pal)
+    item(key = "motion") {
+        Column {
+            Group(pal) {
+                KnobRow(cfg.stretch, hebrew, pal, onSave)
+                cfg.motionKnobs.forEach { k -> Divider(pal); KnobRow(k, hebrew, pal, onSave) }
+                Divider(pal)
+                SpeedRow(cfg, hebrew, pal)
+            }
+            Footer(t("בתצוגה למעלה העדשה עוברת בין הכרטיסיות לבד, כדי לראות את המעבר והמתיחה תוך כדי שינוי. אפשר גם לגעת ולגרור.", "Above, the lens travels between the tabs by itself, so the move and the stretch show as you change them. You can also touch and drag."), pal)
+            Spacer(Modifier.height(18.dp))
+        }
+    }
 
-    Spacer(Modifier.height(22.dp))
-    Group(pal) { ResetRow(cfg, hebrew, pal, onSave) }
+    // ---- 3. The bubble ----
+    stickyHeader(key = "pv-bubble") {
+        PinnedPreview(t("הבועה", "The bubble"), pal, bubblePreview)
+    }
+    item(key = "bubble") {
+        Column {
+            Group(pal) {
+                SwitchRow(
+                    t("עדשת זכוכית בסרגלים", "Glass lens in bars"),
+                    t(
+                        "כשנוגעים בסרגל (ספרייה / אוספים, שנים / חודשים / הכל), הבחירה מתרוממת לעדשת זכוכית שזזה עם האצבע, מגדילה ומשבירה את מה שמתחתיה, כמו ב-iOS 26. כבוי = הבחירה רק מחליקה, בלי עדשה.",
+                        "Touching a bar (Library / Collections, Years / Months / All) lifts the selection into a glass lens that follows your finger, as in iOS 26. Off = the selection only slides.",
+                    ),
+                    cfg.enabled, hebrew, pal,
+                ) { cfg.enabled = it; onSave() }
+                Divider(pal)
+                RestRow(cfg, hebrew, pal, onSave)
+                (cfg.lensKnobs + listOf(cfg.liftW, cfg.liftH, cfg.round)).forEach { k -> Divider(pal); KnobRow(k, hebrew, pal, onSave) }
+            }
+            Footer(t("בתצוגה למעלה הבועה מוחזקת מורמת, כך שכל שינוי (הגדלה, שבירה, קשת, ברק, צל, צורה) נראה מיד.", "Above, the bubble is held lifted, so every change (magnification, bending, rainbow, shine, shadow, shape) shows at once."), pal)
+            Spacer(Modifier.height(22.dp))
+            Group(pal) { ResetRow(cfg, hebrew, pal, onSave) }
+            Spacer(Modifier.height(40.dp))
+        }
+    }
+}
+
+/** A section's title and its live preview, pinned at the top while the section scrolls. */
+@Composable
+private fun PinnedPreview(title: String, pal: LensPagePalette, preview: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(pal.page).padding(bottom = 10.dp)) {
+        BasicText(title, Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp), style = pal.title.copy(color = pal.label))
+        preview()
+    }
+}
+
+/** The resting selection: clear glass, or the dark pill. */
+@Composable
+private fun RestRow(cfg: LensConfig, hebrew: Boolean, pal: LensPagePalette, onSave: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 20.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            BasicText(if (hebrew) "הבחירה במנוחה" else "Selection at rest", Modifier.weight(1f), style = pal.body.copy(color = pal.label))
+            listOf(true to (if (hebrew) "שקוף" else "Clear"), false to (if (hebrew) "כהה" else "Dark")).forEach { (v, label) ->
+                val on = cfg.restClear == v
+                BasicText(
+                    label,
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (on) pal.accent else pal.track)
+                        .clickable { cfg.restClear = v; onSave() }
+                        .padding(horizontal = 13.dp, vertical = 6.dp),
+                    style = pal.footnote.copy(color = if (on) Color.White else pal.label, fontWeight = FontWeight.SemiBold),
+                )
+            }
+            InfoButton(open, hebrew, pal) { open = !open }
+        }
+        Help(
+            open,
+            if (hebrew) "איך נראית הבחירה כשלא נוגעים בסרגל. שקוף = זכוכית שקופה עם שוליים וברק, ורואים דרכה את מה שמאחור (כמו באייפון מעל תמונות צבעוניות). כהה = גלולה כהה מלאה, שבולטת יותר על רקע שחור."
+            else "How the selection looks when the bar is not touched. Clear = see-through glass with a rim and shine (as on iPhone over colourful photos). Dark = a solid dark pill.",
+            pal,
+        )
+    }
 }
 
 @Composable

@@ -70,12 +70,20 @@ data class LensColors(
     val accent: Color,
     val pill: Color,
     val shadowScale: Float = 1f,
+    /** The resting selection when it is clear glass ([LensConfig.restClear]): a faint sheen. */
+    val pillClear: Color = Color.White.copy(alpha = .06f),
 )
 
 /** iPhone's values, measured from iOS 26 Photos screenshots. */
 fun lensColors(dark: Boolean, accent: Color, glyph: Color): LensColors =
-    if (dark) LensColors(glyph, accent, Color(0xFF1C1C1E).copy(alpha = .96f), 1f)
-    else LensColors(glyph, accent, Color.Black.copy(alpha = .075f), .6f)
+    if (dark) LensColors(glyph, accent, Color(0xFF1C1C1E).copy(alpha = .96f), 1f, Color.White.copy(alpha = .06f))
+    else LensColors(glyph, accent, Color.Black.copy(alpha = .075f), .6f, Color.Black.copy(alpha = .035f))
+
+/**
+ * How much of the lens optics the resting pill keeps: clear glass shows its rim, a little bending
+ * and its highlights even when untouched; the dark pill shows none.
+ */
+internal fun restOptics(cfg: LensConfig): Float = if (cfg.restClear) .45f else 0f
 
 /**
  * Records what an element draws (a bar's glass, say) into a layer, so a lens above it can show
@@ -135,6 +143,8 @@ fun LensSelector(
     inset: Dp = 4.dp,
     under: (DrawScope.(origin: Offset) -> Unit)? = null,
     subscribe: ((() -> Unit) -> (() -> Unit))? = null,
+    /** Keep the lens lifted without a finger (to show the bubble while its values change). */
+    holdLifted: Boolean = false,
     drawItem: DrawScope.(index: Int, center: Offset, itemSize: Size, inLens: Boolean) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -144,7 +154,10 @@ fun LensSelector(
     val select by rememberUpdatedState(onSelect)
     val insetPx = with(density) { inset.toPx() }
 
-    SideEffect { if (!motion.pressed && motion.selected != selected) motion.select(selected) }
+    SideEffect {
+        motion.holdLift = holdLifted
+        if (!motion.pressed && motion.selected != selected) motion.select(selected)
+    }
     DisposableEffect(motion, view) {
         motion.onCross = { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
         motion.onRelease = { select(it) }
@@ -320,8 +333,9 @@ private class LensNode(var e: LensElement) : Modifier.Node(), DrawModifierNode, 
         if (Build.VERSION.SDK_INT < 33 || gs == null || ys == null || gL == null || yL == null || under == null) {
             // No AGSL (or nothing to bend): a pill that grows, without bending what is under it.
             val path = Path().apply { addRoundRect(RoundRect(cx - lw0 / 2f, cy - lh0 / 2f, cx + lw0 / 2f, cy + lh0 / 2f, CornerRadius(rx, ry))) }
+            val pill = if (cfg.restClear) col.pillClear else col.pill
             clipPath(path) {
-                drawRect(col.pill.copy(alpha = col.pill.alpha * (1f - lift01)))
+                drawRect(pill.copy(alpha = pill.alpha * (1f - lift01)))
                 drawRect(Color.White.copy(alpha = .08f * lift01))
                 items(true, w, h)
             }
@@ -342,16 +356,20 @@ private class LensNode(var e: LensElement) : Modifier.Node(), DrawModifierNode, 
         p.cx = cx - left; p.cy = cy - top
         p.hw = lw0 / 2f; p.hh = lh0 / 2f
         p.rx = rx; p.ry = ry
+        // Clear resting glass keeps part of the optics (rim, a little bending, highlights).
+        val rest = restOptics(cfg)
+        val optics = max(lift01, rest)
+        val pill = if (cfg.restClear) col.pillClear else col.pill
         p.zoom = 1f + (cfg.zoom.value - 1f) * lift01
-        p.refr = cfg.refraction.value * dp * lift01
+        p.refr = cfg.refraction.value * dp * max(lift01, rest * .7f)
         p.band = min(lw0, lh0) / 2f * cfg.band.value
-        p.disp = cfg.dispersion.value * lift01 * (1f + .5f * s)
+        p.disp = cfg.dispersion.value * max(lift01, rest * .5f) * (1f + .5f * s)
         p.lx = cos(angle); p.ly = sin(angle)
         p.spec = cfg.highlight.value
         p.dp = dp
-        p.tr = col.pill.red; p.tg = col.pill.green; p.tb = col.pill.blue
-        p.ta = col.pill.alpha * (1f - lift01)
-        p.lift = lift01
+        p.tr = pill.red; p.tg = pill.green; p.tb = pill.blue
+        p.ta = pill.alpha * (1f - lift01)
+        p.lift = optics
         p.shadow = cfg.shadow.value * lift01 * col.shadowScale
         p.hlBg = 0f
 

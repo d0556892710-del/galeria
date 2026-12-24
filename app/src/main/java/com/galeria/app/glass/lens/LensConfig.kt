@@ -36,6 +36,9 @@ class LensConfig {
     /** Off = the selection only slides, without lifting into a lens. */
     var enabled by mutableStateOf(true)
 
+    /** The resting selection: true = clear glass (like iPhone over colour), false = a dark pill. */
+    var restClear by mutableStateOf(true)
+
     val zoom = LensKnob(
         "zoom", "הגדלה", "Magnification",
         "כמה העדשה מגדילה את מה שמתחתיה (האייקון והכיתוב) כשהיא מורמת, כמו זכוכית מגדלת. 1.00 = בלי הגדלה. באייפון בערך 1.20. גבוה יותר = האייקון נראה גדול יותר בתוך הזכוכית.",
@@ -161,10 +164,11 @@ class LensConfig {
     fun reset() {
         knobs.forEach { it.value = it.def }
         enabled = true
+        restClear = true
         surfaceOn = true
     }
 
-    fun encode(): String = "v=$VERSION;on=${if (enabled) 1 else 0};surf=${if (surfaceOn) 1 else 0};" +
+    fun encode(): String = "v=$VERSION;on=${if (enabled) 1 else 0};rest=${if (restClear) "c" else "d"};surf=${if (surfaceOn) 1 else 0};" +
         knobs.joinToString(";") { "${it.key}=${it.text()}" }
 
     /** Reads [encode]'s text; anything missing, unknown or from older defaults stays at the default. */
@@ -174,6 +178,7 @@ class LensConfig {
         val m = s.split(';').mapNotNull { kv -> kv.split('=').takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
         if (m["v"]?.toIntOrNull() != VERSION) return
         enabled = m["on"] != "0"
+        restClear = m["rest"] != "d"
         surfaceOn = m["surf"] != "0"
         knobs.forEach { k -> m[k.key]?.toFloatOrNull()?.let { k.value = it.coerceIn(k.min, k.max) } }
     }

@@ -18,6 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.LaunchedEffect
+import com.galeria.app.glass.lens.lensSettingsItems
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,7 +52,6 @@ import com.galeria.app.glass.SystemLens
 import com.galeria.app.glass.backdropSource
 import com.galeria.app.glass.lens.LayerRecorder
 import com.galeria.app.glass.lens.LensPagePalette
-import com.galeria.app.glass.lens.LensSettingsContent
 import com.galeria.app.glass.lens.recordInto
 import com.galeria.app.glass.rememberBackdrop
 import com.galeria.app.ui.components.GlassIconButton
@@ -61,8 +65,9 @@ import com.galeria.app.ui.theme.Type
 
 /**
  * Settings › Glass & Lens: every value of the lens and of the glass on all surfaces, in Hebrew or
- * English, each with an ⓘ that explains it. A live tab bar over your own photos stays at the top,
- * so every change can be tried at once (hold, drag, tap).
+ * English, each with an ⓘ that explains it, in three groups. Each group has its own live preview
+ * over your photos, pinned at the top while its values scroll: the glass at rest, the lens moving
+ * by itself, and the bubble held lifted.
  */
 @Composable
 fun GlassSettingsScreen(vm: AppViewModel, backdrop: Backdrop, onBack: () -> Unit) {
@@ -70,10 +75,12 @@ fun GlassSettingsScreen(vm: AppViewModel, backdrop: Backdrop, onBack: () -> Unit
     BackHandler(onBack = onBack)
     val hebrew = LocalLayoutDirection.current == LayoutDirection.Rtl
     val lib by vm.visible.collectAsState()
+    val photos = lib.take(12)
     val pal = LensPagePalette(
         dark = p.dark, cell = p.cell, label = p.label, secondary = p.secondaryLabel, accent = p.blue,
         separator = p.separator, track = p.fill, switchOn = p.green, switchOff = p.fillStrong,
         body = Type.body, header = Type.subheadSemibold, footnote = Type.footnote,
+        page = p.groupedBackground, title = Type.title2,
     )
     Box(Modifier.fillMaxSize().background(p.groupedBackground)) {
         Column(
@@ -84,17 +91,19 @@ fun GlassSettingsScreen(vm: AppViewModel, backdrop: Backdrop, onBack: () -> Unit
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(top = 60.dp),
         ) {
-            Text(stringResource(R.string.glass_lens), style = Type.largeTitle, color = p.label, modifier = Modifier.padding(start = 20.dp, bottom = 12.dp))
-            GlassPreview(lib.take(12))
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(bottom = 40.dp),
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = WindowInsets.navigationBars.asPaddingValues(),
             ) {
-                LensSettingsContent(SystemLens.config, pal, hebrew) { vm.saveLens() }
+                item(key = "title") {
+                    Text(stringResource(R.string.glass_lens), style = Type.largeTitle, color = p.label, modifier = Modifier.padding(start = 20.dp, bottom = 4.dp))
+                }
+                lensSettingsItems(
+                    SystemLens.config, pal, hebrew, onSave = { vm.saveLens() },
+                    generalPreview = { GlassPreview(photos, Demo.General) },
+                    motionPreview = { GlassPreview(photos, Demo.Motion) },
+                    bubblePreview = { GlassPreview(photos, Demo.Bubble) },
+                )
             }
         }
         Box(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = 16.dp, top = 8.dp)) {
@@ -103,39 +112,72 @@ fun GlassSettingsScreen(vm: AppViewModel, backdrop: Backdrop, onBack: () -> Unit
     }
 }
 
-/** Your newest photos behind the real tab bar and search button, as in the Library. */
+private enum class Demo { General, Motion, Bubble }
+
+/**
+ * Your newest photos behind the real tab bar and search button, as in the Library.
+ * General: everything at rest, plus a glass button. Motion: the lens travels between the tabs by
+ * itself. Bubble: the lens is held lifted under a white heading, where the rainbow shows best.
+ */
 @Composable
-private fun GlassPreview(photos: List<Media>) {
+private fun GlassPreview(photos: List<Media>, demo: Demo) {
     val p = LocalPalette.current
     val pb = rememberBackdrop()
     var tab by remember { mutableIntStateOf(0) }
+    if (demo == Demo.Motion) {
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay((1700f / SystemLens.config.timeScale.coerceAtLeast(.05f)).toLong())
+                tab = 1 - tab
+            }
+        }
+    }
     val px = with(LocalDensity.current) { 110.dp.roundToPx() }
     Box(
         Modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
-            .height(184.dp)
+            .height(156.dp)
             .clip(RoundedCornerShape(26.dp))
     ) {
-        Column(Modifier.fillMaxSize().backdropSource(pb).background(p.background), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (photos.isEmpty()) {
-                Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF3A7BD5), Color(0xFFF7B267), Color(0xFFE85D75)))))
-            } else {
-                for (r in 0 until 2) {
-                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        for (c in 0 until 4) {
-                            val m = photos.getOrNull((r * 4 + c) % photos.size)
-                            Box(Modifier.weight(1f).fillMaxHeight()) { if (m != null) ThumbImage(m, px, Modifier.fillMaxSize()) }
+        // Everything the glass sees (photos, and the heading for the bubble) is inside the backdrop.
+        Box(Modifier.fillMaxSize().backdropSource(pb).background(p.background)) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (photos.isEmpty()) {
+                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF3A7BD5), Color(0xFFF7B267), Color(0xFFE85D75)))))
+                } else {
+                    for (r in 0 until 2) {
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            for (c in 0 until 4) {
+                                val m = photos.getOrNull((r * 4 + c + if (demo == Demo.Bubble) 3 else 0) % photos.size)
+                                Box(Modifier.weight(1f).fillMaxHeight()) { if (m != null) ThumbImage(m, px, Modifier.fillMaxSize()) }
+                            }
                         }
                     }
                 }
             }
+            if (demo == Demo.Bubble) {
+                // White text right above the bar: the rim of the lifted bubble bends and splits it.
+                Text(
+                    stringResource(R.string.glass_lens),
+                    style = Type.title2,
+                    color = Color.White,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 62.dp),
+                )
+            }
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (demo == Demo.General) {
+            GlassSurface(pb, Modifier.align(Alignment.TopStart).padding(12.dp).size(width = 76.dp, height = 40.dp), RoundedCornerShape(50)) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.select), style = Type.subheadSemibold, color = p.label)
+                }
+            }
+        }
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val rec = remember { LayerRecorder() }
             Box(Modifier.size(width = 182.dp, height = 58.dp)) {
                 GlassSurface(pb, Modifier.fillMaxSize().recordInto(rec), RoundedCornerShape(50)) {}
-                LibraryTabsLens(pb, rec, tab, { tab = it }, Modifier.fillMaxSize())
+                LibraryTabsLens(pb, rec, tab, { tab = it }, Modifier.fillMaxSize(), holdLifted = demo == Demo.Bubble)
             }
             Spacer(Modifier.width(10.dp))
             GlassSurface(pb, Modifier.size(58.dp), CircleShape) { Icon(Sym.search, null, Modifier.size(23.dp)) }
