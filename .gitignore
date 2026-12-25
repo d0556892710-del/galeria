@@ -12,3 +12,4 @@ local.properties
 /lenslab/build
 /lenslab/app/build
 /lenslab/gradle/wrapper/gradle-wrapper.jar
+.github/__pycache__/
