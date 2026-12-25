@@ -129,15 +129,15 @@ class LensConfig {
     var surfaceOn by mutableStateOf(true)
     val surfRefr = LensKnob(
         "sRefr", "שבירה בשולי הזכוכית", "Edge refraction",
-        "באותו עיקרון כמו העדשה, אבל על כל הכפתורים והסרגלים: השוליים מקפלים פנימה את מה שנמצא ממש מחוץ להם, וכך הכפתור נראה כמו גוש זכוכית עבה ולא כמו מדבקה שקופה. גבוה יותר = קצוות עבים ומעוותים יותר. 0 = שוליים שטוחים. (ביחידות dp)",
-        "Like the lens, on every button and bar: the edges fold in what lies just outside, so a button looks like a thick piece of glass, not a sticker. 0 = flat. (dp)",
-        0f, 20f, 8f, 1,
+        "כמו באייפון, על כל הכפתורים והסרגלים: השוליים מגדילים את מה שמתחתיהם, כמו קצה של עדשה עבה, וכך הכפתור נראה כמו גוש זכוכית ולא כמו מדבקה שקופה. גבוה יותר = הגדלה חזקה יותר בשוליים. 0 = שוליים שטוחים. (ביחידות dp)",
+        "As on iPhone, on every button and bar: the edges magnify what lies under them, like the rim of a thick lens, so a button looks like a piece of glass, not a sticker. 0 = flat. (dp)",
+        0f, 20f, 6f, 1,
     )
     val surfBand = LensKnob(
         "sBand", "רוחב שולי הזכוכית", "Edge width",
         "כמה רחבה הרצועה בשולי כל כפתור שבה האור נשבר. צר = קצה דק וחד. רחב = העיוות נכנס עמוק יותר לתוך הכפתור.",
         "How wide the bending band along each button's edge is. Narrow = a thin sharp edge; wide = deeper.",
-        .15f, 1f, .5f,
+        .15f, 1f, .45f,
     )
     val surfDisp = LensKnob(
         "sDisp", "קשת בשולי הזכוכית", "Edge rainbow",
@@ -185,6 +185,6 @@ class LensConfig {
 
     companion object {
         // 2: iPhone values measured on the high-resolution recording (older saved values are dropped).
-        const val VERSION = 2
+        const val VERSION = 3
     }
 }

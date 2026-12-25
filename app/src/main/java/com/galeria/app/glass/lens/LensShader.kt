@@ -35,6 +35,7 @@ uniform float2 radii;
 uniform float zoom;
 uniform float refr;
 uniform float band;
+uniform float bendK;
 uniform float disp;
 uniform float2 light;
 uniform float spec;
@@ -86,9 +87,10 @@ half4 main(float2 xy) {
     }
     float cover = clamp(0.5 - d, 0.0, 1.0);
     float rim = 1.0 - clamp(-d / band, 0.0, 1.0);
-    // Cubic: the outer edge of the bevel squeezes a wide strip of what lies outside into a
-    // thin band (the thick-glass rim on iPhone), the inner part bends only a little.
-    float bend = rim * rim * rim;
+    // The lens: cubic, the outer edge of the bevel squeezes a wide strip of what lies outside into
+    // a thin band. Still glass (bars, buttons): bendK 1.2 with an inward refr, so the rim magnifies
+    // what lies under it, as measured on the iPhone recording (1.3x at 68% of the radius, 2x at 93%).
+    float bend = pow(rim, bendK);
     float2 src = center + p / zoom + n * (refr * bend);
     float2 tot = src - xy;
     float dd = disp * rim;
@@ -144,7 +146,7 @@ class LensParams {
     var cx = 0f; var cy = 0f
     var hw = 1f; var hh = 1f
     var rx = 1f; var ry = 1f
-    var zoom = 1f; var refr = 0f; var band = 1f; var disp = 0f
+    var zoom = 1f; var refr = 0f; var band = 1f; var bendK = 3f; var disp = 0f
     var lx = 0f; var ly = -1f; var spec = 1f; var dp = 1f
     var tr = 0f; var tg = 0f; var tb = 0f; var ta = 0f
     var lift = 0f; var shadow = 0f
@@ -182,6 +184,7 @@ object LensFx {
         sh.setFloatUniform("zoom", max(p.zoom, .2f))
         sh.setFloatUniform("refr", p.refr)
         sh.setFloatUniform("band", max(p.band, 1f))
+        sh.setFloatUniform("bendK", p.bendK)
         sh.setFloatUniform("disp", p.disp)
         sh.setFloatUniform("light", p.lx, p.ly)
         sh.setFloatUniform("spec", p.spec)
@@ -197,7 +200,8 @@ object LensFx {
     /**
      * The same optics on a still glass surface (a button, a bar) of [w] × [h], drawn in a layer
      * padded by [pad] on every side: rim refraction, a soft rainbow, highlights along [angle]
-     * (radians, toward the light), no magnification. [strength] scales the refraction (the glass
+     * (radians, toward the light). The rim pulls inward, so what lies under it is magnified, as on
+     * iPhone (measured by matching scrolled frames of the recording). [strength] scales the refraction (the glass
      * mode: Clear bends the most, Frosted the least).
      */
     @RequiresApi(33)
@@ -209,8 +213,9 @@ object LensFx {
         val r = min(radius, min(w, h) / 2f)
         p.rx = r; p.ry = r
         p.zoom = 1f
-        p.refr = cfg.surfRefr.value * dp * strength
+        p.refr = -cfg.surfRefr.value * dp * strength
         p.band = min(w, h) / 2f * cfg.surfBand.value
+        p.bendK = 1.2f
         p.disp = cfg.surfDisp.value
         p.lx = kotlin.math.cos(angle); p.ly = kotlin.math.sin(angle)
         p.spec = cfg.surfSpec.value

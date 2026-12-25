@@ -18,14 +18,19 @@ def launch():
 sh("cmd uimode night yes")
 launch(); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales he"); launch()
 W, H = [int(v) for v in re.search(r"(\d+)x(\d+)", sh("wm size")).groups()]
-shot("library_bar")                       # newest end, full bar over photos
-sh(f"input swipe {W//2} {int(H*.30)} {W//2} {int(H*.72)} 220"); shot("library_compact", wait=1.8)   # into older photos: compact bar
-sh(f"input swipe {W//2} {int(H*.72)} {W//2} {int(H*.20)} 220"); time.sleep(1.5)
-for _ in range(3): sh(f"input swipe {W//2} {int(H*.75)} {W//2} {int(H*.15)} 150"); time.sleep(.6)
-# hold the tab bar (the lens lifts), then let go
+# Into older photos (the bar shrinks), then back a little (it grows again): the bar sits over photos.
+sh(f"input swipe {W//2} {int(H*.35)} {W//2} {int(H*.70)} 1800"); time.sleep(1.2)
+sh(f"input swipe {W//2} {int(H*.60)} {W//2} {int(H*.55)} 900"); time.sleep(1.5)
+shot("library_bar", wait=1.5)
+# A slow drag (no fling) moves the photos up by exactly the finger's travel: what was under the glass
+# in the last shot is now in the open, so the glass can be measured against what is behind it.
+sh(f"input swipe {W//2} {int(H*.62)} {W//2} {int(H*.45)} 2200"); shot("scroll_ref", wait=1.5)
+# hold the tab bar (the lens lifts) over photos, then let go
 tx, ty = int(W * .72), int(H * .915)
 sh(f"input motionevent DOWN {tx} {ty}"); time.sleep(.5); shot("lens_held", wait=.2)
 sh(f"input motionevent UP {tx} {ty}"); time.sleep(1)
+sh(f"input swipe {W//2} {int(H*.30)} {W//2} {int(H*.72)} 600"); shot("library_compact", wait=1.8)   # older photos: compact bar
+sh(f"input swipe {W//2} {int(H*.60)} {W//2} {int(H*.50)} 600"); time.sleep(1.5)                    # grows back
 sh(f"input tap {int(W*.58)} {ty}"); shot("collections_bar", wait=2.5)
 # back to the library: search mode, then select mode
 sh(f"input tap {int(W*.80)} {ty}"); time.sleep(2)

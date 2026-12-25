@@ -56,7 +56,15 @@ jobs:
               0) c="plasma:seagreen-gray80";; 1) c="plasma:gray30-gray95";; 2) c="plasma:gray55-white";;
               3) c="plasma:lightsteelblue-gray70";; 4) c="plasma:gray20-gray75";; *) c="plasma:gray60-gray90";;
             esac
-            convert -size 900x1200 $c -blur 0x1.5 -attenuate 0.5 +noise Gaussian -modulate 100,18 testphotos/IMG_$i.jpg
+            # Sharp-edged shapes (like folds and objects in real photos), so blur and refraction show.
+            x1=$((RANDOM % 600)); y1=$((RANDOM % 900)); x2=$((x1 + 150 + RANDOM % 250)); y2=$((y1 + 120 + RANDOM % 250))
+            ex=$((RANDOM % 900)); ey=$((RANDOM % 1200)); erx=$((60 + RANDOM % 160)); ery=$((40 + RANDOM % 120))
+            lx=$((RANDOM % 900)); ly=$((RANDOM % 1200))
+            convert -size 900x1200 $c -blur 0x2 -posterize 6 -blur 0x0.8 \
+              -fill gray12 -draw "roundrectangle $x1,$y1 $x2,$y2 28,28" \
+              -fill gray93 -draw "ellipse $ex,$ey $erx,$ery 0,360" \
+              -stroke gray8 -strokewidth 9 -draw "line $lx,$ly $((lx + 300)),$((ly + 180))" \
+              -attenuate 0.4 +noise Gaussian -modulate 100,22 testphotos/IMG_$i.jpg
             exiftool -q -overwrite_original -DateTimeOriginal="2026:12:25 11:$i:00" testphotos/IMG_$i.jpg
           done
       - name: Enable KVM

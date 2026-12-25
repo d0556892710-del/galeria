@@ -76,9 +76,10 @@ data class LensColors(
 
 /** iPhone's values, measured from iOS 26 Photos screenshots. */
 fun lensColors(dark: Boolean, accent: Color, glyph: Color): LensColors =
-    // Measured on the iPhone (dark): the resting pill darkens the bar's glass by ~40% (54 → 32 over a
-    // dark page, 149 → 93 over photos), the same over anything.
-    if (dark) LensColors(glyph, accent, Color.Black.copy(alpha = .40f), 1f, Color.White.copy(alpha = .06f))
+    // Measured on the iPhone (dark): the resting pill darkens the bar's glass by ~40% over the black
+    // page (54 → 32) and by ~27% over photos (fitted against the photos once scrolled out from under
+    // the bar); one value can't do both, .34 is between them.
+    if (dark) LensColors(glyph, accent, Color.Black.copy(alpha = .34f), 1f, Color.White.copy(alpha = .06f))
     else LensColors(glyph, accent, Color.Black.copy(alpha = .075f), .6f, Color.Black.copy(alpha = .035f))
 
 /**

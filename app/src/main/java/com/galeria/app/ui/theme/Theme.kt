@@ -93,9 +93,10 @@ data class GlassLook(
 fun glassLook(mode: GlassMode, dark: Boolean, clarity: Float = .5f): GlassLook {
     val base = when {
         mode == GlassMode.Clear && !dark -> GlassLook(Color.White.copy(alpha = .30f), 4f, 1.85f, 1f, .95f, Color.Black, .10f)
-        // Measured on the iPhone recording: dark glass moves what is behind it a quarter of the way to
-        // mid grey (page 26 → 54, dark photo 82 → ~100, bright photo 160 → ~150), a thin rim.
-        mode == GlassMode.Clear && dark -> GlassLook(Color(0xFF808080).copy(alpha = .30f), 4f, 1.25f, 1f, .22f, Color.White, .30f)
+        // Fitted to the iPhone recording by matching the glass to the same photos a few frames later,
+        // once they had scrolled out from under it: a heavy blur (sigma ~8 dp = radius 15 dp here),
+        // then 45% of the way to grey 121; over the black page that gives 17 -> ~55, as on iPhone.
+        mode == GlassMode.Clear && dark -> GlassLook(Color(0xFF797979).copy(alpha = .45f), 15f, 1.25f, 1f, .22f, Color.White, .30f)
         mode == GlassMode.Tinted && !dark -> GlassLook(Color(0xFFF7F7F9).copy(alpha = .78f), 14f, 1.6f, .55f, .9f, Color.Black, .12f)
         mode == GlassMode.Tinted -> GlassLook(Color(0xFF242426).copy(alpha = .80f), 14f, 1.5f, .55f, .35f, Color.White, .35f)
         // Frosted: milky, strongly blurred glass that keeps only the colours of what is behind.
