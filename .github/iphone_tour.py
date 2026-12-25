@@ -100,7 +100,7 @@ if t:
     # pull the photo back down: the list goes to its top first, then Info closes
     for _ in range(3):
         if not find(k("add_caption")): break
-        swipe(540, 120, 540, 1300, 400)   # on the photo, above Info
+        swipe(540, 300, 540, 1500, 400)   # on the photo, above Info
     shot("info_closed")
     # … menu
     if tapk("more"): shot("viewer_more_menu"); labels(); back()
