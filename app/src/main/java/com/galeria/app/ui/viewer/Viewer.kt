@@ -784,7 +784,13 @@ private fun moreMenu(
     }
     val library = ctx != ViewerCtx.Hidden && ctx != ViewerCtx.External
     val albums = buildList {
-        if (library) add(MenuItem(s(R.string.add_to_album), Sym.photo) { more.addToAlbum(listOf(m)) })
+        // iPhone: "Add to ›" with Album and New Album.
+        if (library) add(MenuItem(s(R.string.add_to), Sym.photo, submenu = {
+            MenuSpec(groups = listOf(listOf(
+                MenuItem(s(R.string.in_album), Sym.photo) { more.addToAlbum(listOf(m)) },
+                MenuItem(s(R.string.new_album), Sym.plus) { more.newAlbum(listOf(m.id)) },
+            )))
+        }))
         if (ctx == ViewerCtx.Page || ctx == ViewerCtx.Search) add(MenuItem(s(R.string.show_in_all), Sym.grid) {
             vm.viewer = null; vm.pages = emptyList(); vm.searching = false
             vm.tab = com.galeria.app.ui.root.Tab.Library; vm.zoom = com.galeria.app.ui.root.Zoom.All

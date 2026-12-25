@@ -409,4 +409,5 @@
     <string name="save_as_copy">Save as Copy</string>
     <string name="undo_action">Undo</string>
     <string name="redo_action">Redo</string>
+    <string name="add_to">Add to</string>
 </resources>

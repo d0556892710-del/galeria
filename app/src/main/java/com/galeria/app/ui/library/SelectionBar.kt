@@ -64,8 +64,14 @@ fun SelectionBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlassIconButton(backdrop, Sym.share, stringResource(R.string.share), onShare, size = 50.dp, iconSize = 23.dp, enabled = chosen.isNotEmpty())
+        // iPhone: the count sits in its own glass capsule between Share and Delete.
         Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-            Text(selectionLabel(chosen), style = Type.subheadSemibold, color = p.label, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            com.galeria.app.ui.components.GlassSurface(backdrop, Modifier.height(50.dp), androidx.compose.foundation.shape.RoundedCornerShape(25.dp)) {
+                Text(
+                    selectionLabel(chosen), style = Type.subheadSemibold, color = p.label, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
         }
         if (onMore != null) {
             GlassIconButton(

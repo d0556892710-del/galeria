@@ -86,6 +86,11 @@ import com.galeria.app.ui.components.SheetAction
 import com.galeria.app.ui.components.SheetSpec
 import com.galeria.app.ui.components.Sym
 import com.galeria.app.ui.components.onRootRect
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import com.galeria.app.ui.components.GlassSurface
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.galeria.app.ui.components.pressable
 import com.galeria.app.ui.components.rememberFmt
 import com.galeria.app.ui.library.Dock
@@ -498,6 +503,26 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
                 if (picker != null) {
                     GlassTextButton(backdrop, stringResource(R.string.cancel), { bridge.cancelPick() })
                     if (picker.multiple) GlassTextButton(backdrop, stringResource(R.string.add), { bridge.finishPick(selectedItems) }, color = p.blue)
+                } else if (vm.selecting && vm.zoom == Zoom.All) {
+                    // iPhone while selecting: [… | filter] and ✕ (the … holds the actions on the selection).
+                    var selMoreRect by remember { mutableStateOf(Rect.Zero) }
+                    GlassSurface(backdrop, Modifier.height(44.dp), RoundedCornerShape(22.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(48.dp, 44.dp).onRootRect { filterRect = it }
+                                    .pressable { overlays.menu(filterRect, filterMenu(vm, settings, ctx, ::changeLevel)) }
+                                    .semantics { contentDescription = ctx.getString(R.string.filter) },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Sym.filter, null, Modifier.size(21.dp)) }
+                            Box(
+                                Modifier.size(48.dp, 44.dp).onRootRect { selMoreRect = it }
+                                    .pressable(enabled = selectedItems.isNotEmpty()) { overlays.menu(selMoreRect, more.selectionMenu(selectedItems, null) { vm.endSelect() }) }
+                                    .semantics { contentDescription = ctx.getString(R.string.more) },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Sym.ellipsis, null, Modifier.size(21.dp), tint = if (selectedItems.isNotEmpty()) LocalContentColor.current else LocalContentColor.current.copy(alpha = .35f)) }
+                        }
+                    }
+                    GlassIconButton(backdrop, Sym.xmark, stringResource(R.string.cancel), { vm.endSelect() })
                 } else {
                     if (!vm.selecting && vm.zoom == Zoom.All) {
                         val active = vm.filter != LibFilter.All
@@ -569,7 +594,6 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
                 backdrop, selectedItems,
                 onShare = { bridge.share(selectedItems) },
                 onDelete = { actions.confirmDelete(selectedItems) { vm.endSelect() } },
-                onMore = { r -> overlays.menu(r, more.selectionMenu(selectedItems, null) { vm.endSelect() }) },
             )
         }
 
