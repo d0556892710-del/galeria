@@ -222,6 +222,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setFlag(name: String, v: Boolean) = viewModelScope.launch { store.setFlag(name, v) }
     /** The iPhone's profile sheet (Collections › profile). */
     var profileOpen by mutableStateOf(false)
+    /** Items in the iPhone-style share sheet (null = closed). */
+    var shareItems by mutableStateOf<List<Media>?>(null)
     fun setGrid(level: Int, aspect: Boolean) = viewModelScope.launch { store.setGrid(level, aspect) }
     fun setSort(s: SortMode) = viewModelScope.launch { store.setSort(s) }
     fun markAskedManage() = viewModelScope.launch { store.setAsked() }

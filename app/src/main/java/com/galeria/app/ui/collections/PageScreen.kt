@@ -184,14 +184,14 @@ fun PageScreen(vm: AppViewModel, page: Page, actions: Actions, handle: GridHandl
                     Page.Deleted -> DeletedBar(chosen, items, actions) { selecting = false; selected = emptySet() }
                     Page.Hidden -> SelectionBar(
                         backdrop, chosen,
-                        onShare = { bridge.share(chosen) },
+                        onShare = { vm.shareItems = chosen },
                         onDelete = { actions.confirmDeleteForever(chosen) { selecting = false; selected = emptySet() } },
                         extraLabel = stringResource(R.string.unhide),
                         onExtra = { actions.unhide(chosen) { selecting = false; selected = emptySet() } },
                     )
                     else -> SelectionBar(
                         backdrop, chosen,
-                        onShare = { bridge.share(chosen) },
+                        onShare = { vm.shareItems = chosen },
                         onDelete = { actions.confirmDelete(chosen) { selecting = false; selected = emptySet() } },
                         onMore = { r ->
                             val spec = more.selectionMenu(chosen, (page as? Page.UserAlbum)?.id) { selecting = false; selected = emptySet() }

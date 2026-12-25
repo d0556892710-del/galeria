@@ -592,7 +592,7 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
         ) {
             SelectionBar(
                 backdrop, selectedItems,
-                onShare = { bridge.share(selectedItems) },
+                onShare = { vm.shareItems = selectedItems },
                 onDelete = { actions.confirmDelete(selectedItems) { vm.endSelect() } },
             )
         }
@@ -645,6 +645,7 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
         // ------------------------------ Collections: Customize & Reorder ------------------------------
         if (vm.customizing) com.galeria.app.ui.collections.CustomizeSheet(vm, settings) { vm.customizing = false }
         if (vm.profileOpen) com.galeria.app.ui.settings.ProfileSheet(vm, backdrop) { vm.profileOpen = false }
+        vm.shareItems?.let { list -> ShareSheet(vm, list, actions, more) { vm.shareItems = null } }
 
         // ------------------------------ editor ------------------------------
         vm.editing?.let { m ->

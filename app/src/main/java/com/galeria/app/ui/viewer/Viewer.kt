@@ -751,7 +751,7 @@ fun Viewer(
                     backdrop = backdrop,
                     m = cur,
                     ctx = vs.ctx,
-                    onShare = { bridge.share(listOf(cur)) },
+                    onShare = { vm.shareItems = listOf(cur) },
                     onFav = { actions.setFavourite(listOf(cur), !cur.isFavorite) },
                     infoOn = infoOpen,
                     onInfo = { showInfo(!infoOpen) },

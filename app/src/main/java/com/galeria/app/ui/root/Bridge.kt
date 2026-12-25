@@ -19,6 +19,10 @@ import kotlinx.coroutines.launch
 interface Bridge {
     fun launch(sender: IntentSender?, onResult: (Boolean) -> Unit)
     fun share(items: List<Media>)
+    /** Apps that take these items, most used first (for the iPhone-style share sheet). */
+    fun shareTargets(items: List<Media>): List<ShareTarget> = emptyList()
+    /** Sends to one app (or the system list when [target] is null); without location if asked. */
+    fun shareTo(items: List<Media>, target: ShareTarget?, withLocation: Boolean) = share(items)
     fun authenticate(title: String, subtitle: String, onOk: () -> Unit)
     fun setWallpaper(m: Media)
     fun copy(m: Media)
@@ -143,3 +147,7 @@ class Actions(
 
     fun captions() = context.getSharedPreferences("captions", Context.MODE_PRIVATE)
 }
+
+
+/** An app in the share sheet's row. */
+data class ShareTarget(val pkg: String, val cls: String, val label: String, val icon: android.graphics.drawable.Drawable?)

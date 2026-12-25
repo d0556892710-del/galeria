@@ -193,6 +193,61 @@ class MainActivity : AppCompatActivity(), Bridge {
         runCatching { startActivity(Intent.createChooser(send, null)) }
     }
 
+    private fun sendIntent(uris: ArrayList<Uri>, type: String): Intent {
+        val send = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+        else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        send.type = type
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newUri(contentResolver, "media", uris[0]).also { c -> uris.drop(1).forEach { c.addItem(ClipData.Item(it)) } }
+        return send
+    }
+    private fun typeOf(items: List<Media>) = when { items.all { it.isVideo } -> "video/*"; items.none { it.isVideo } -> "image/*"; else -> "*/*" }
+
+    override fun shareTargets(items: List<Media>): List<com.galeria.app.ui.root.ShareTarget> = runCatching {
+        if (items.isEmpty()) return emptyList()
+        val probe = Intent(if (items.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).setType(typeOf(items))
+        val used = getSharedPreferences("share_targets", MODE_PRIVATE)
+        @Suppress("DEPRECATION") packageManager.queryIntentActivities(probe, 0)
+            .filter { it.activityInfo.packageName != packageName }
+            .map { r -> com.galeria.app.ui.root.ShareTarget(r.activityInfo.packageName, r.activityInfo.name, r.loadLabel(packageManager).toString(), runCatching { r.loadIcon(packageManager) }.getOrNull()) }
+            .distinctBy { it.pkg + "/" + it.cls }
+            .sortedByDescending { used.getInt(it.pkg + "/" + it.cls, 0) }
+    }.getOrDefault(emptyList())
+
+    override fun shareTo(items: List<Media>, target: com.galeria.app.ui.root.ShareTarget?, withLocation: Boolean) {
+        if (items.isEmpty()) return
+        lifecycleScope.launch {
+            val uris = ArrayList(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                items.map { m -> if (withLocation || m.isVideo) shareUri(m) else withoutLocation(m) ?: shareUri(m) }
+            })
+            val send = sendIntent(uris, typeOf(items))
+            if (target == null) { runCatching { startActivity(Intent.createChooser(send, null)) }; return@launch }
+            send.component = android.content.ComponentName(target.pkg, target.cls)
+            val used = getSharedPreferences("share_targets", MODE_PRIVATE)
+            val k = target.pkg + "/" + target.cls
+            used.edit().putInt(k, used.getInt(k, 0) + 1).apply()
+            runCatching { startActivity(send) }.onFailure { runCatching { startActivity(Intent.createChooser(send.setComponent(null), null)) } }
+        }
+    }
+
+    /** A copy of the photo without its GPS position ("Location" off in the share sheet's Options). */
+    private fun withoutLocation(m: Media): Uri? = runCatching {
+        val dir = File(cacheDir, "share").apply { mkdirs() }
+        val out = File(dir, m.displayName.ifBlank { "photo.jpg" })
+        contentResolver.openInputStream(m.uri)?.use { i -> out.outputStream().use { o -> i.copyTo(o) } } ?: return null
+        if (m.mime.contains("jpeg", true) || m.mime.contains("png", true) || m.mime.contains("webp", true) || m.mime.contains("heic", true) || m.mime.contains("heif", true)) {
+            val e = androidx.exifinterface.media.ExifInterface(out)
+            listOf(
+                androidx.exifinterface.media.ExifInterface.TAG_GPS_LATITUDE, androidx.exifinterface.media.ExifInterface.TAG_GPS_LATITUDE_REF,
+                androidx.exifinterface.media.ExifInterface.TAG_GPS_LONGITUDE, androidx.exifinterface.media.ExifInterface.TAG_GPS_LONGITUDE_REF,
+                androidx.exifinterface.media.ExifInterface.TAG_GPS_ALTITUDE, androidx.exifinterface.media.ExifInterface.TAG_GPS_ALTITUDE_REF,
+                androidx.exifinterface.media.ExifInterface.TAG_GPS_TIMESTAMP, androidx.exifinterface.media.ExifInterface.TAG_GPS_DATESTAMP,
+            ).forEach { e.setAttribute(it, null) }
+            runCatching { e.saveAttributes() }
+        }
+        androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", out)
+    }.getOrNull()
+
     override fun authenticate(title: String, subtitle: String, onOk: () -> Unit) {
         val auth = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
         if (BiometricManager.from(this).canAuthenticate(auth) != BiometricManager.BIOMETRIC_SUCCESS) {

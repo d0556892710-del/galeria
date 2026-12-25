@@ -410,4 +410,8 @@
     <string name="undo_action">Undo</string>
     <string name="redo_action">Redo</string>
     <string name="add_to">Add to</string>
+    <string name="location_included">Location Included</string>
+    <string name="no_location_shared">No Location</string>
+    <string name="options">Options</string>
+    <string name="location">Location</string>
 </resources>

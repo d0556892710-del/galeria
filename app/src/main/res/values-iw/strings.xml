@@ -417,4 +417,8 @@
     <string name="undo_action">ביטול הפעולה</string>
     <string name="redo_action">שחזור הפעולה האחרונה</string>
     <string name="add_to">הוספה אל</string>
+    <string name="location_included">המיקום נכלל</string>
+    <string name="no_location_shared">ללא מיקום</string>
+    <string name="options">אפשרויות</string>
+    <string name="location">מיקום</string>
 </resources>
