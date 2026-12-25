@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -159,21 +161,25 @@ fun LibraryViews(
         },
         label = "zoom",
     ) { z ->
+        // iPhone (measured on the recording): no title bar; the first card 74 dp below the status bar,
+        // cards 21 dp from the sides. Months sit on a dark grey (23), Years on near black (6).
+        val dark = LocalPalette.current.dark
+        val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 74.dp
         when (z) {
             Zoom.All -> grid()
             Zoom.Months -> LazyColumn(
                 state = monthsState,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = bottomPadding),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 21.dp, end = 21.dp, top = top - 10.dp, bottom = bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                modifier = Modifier.fillMaxSize().then(if (dark) Modifier.background(Color(0xFF171714)) else Modifier),
             ) {
                 items(months, key = { it.key }) { g -> MonthCard(g, fmt) { onMonth(g.key) } }
             }
             Zoom.Years -> LazyColumn(
                 state = yearsState,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = bottomPadding),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 21.dp, end = 21.dp, top = top, bottom = bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(21.dp),
+                modifier = Modifier.fillMaxSize().then(if (dark) Modifier.background(Color(0xFF060606)) else Modifier),
             ) {
                 items(years, key = { it.year }) { g -> YearCard(g) { onYear(g.year) } }
             }
@@ -183,58 +189,58 @@ fun LibraryViews(
 
 private val shadowText = Shadow(Color.Black.copy(alpha = .3f), androidx.compose.ui.geometry.Offset(0f, 1f), 8f)
 
+/**
+ * iPhone's month card (measured on the recording): the month above the card ("דצמ׳ 2026", 22 bold,
+ * at the card's edge), then the photo, 3:2, corners 11 dp, the number of items in its top corner
+ * (15 semibold, 13 dp in). No shading over the photo.
+ */
 @Composable
 private fun MonthCard(g: MonthGroup, fmt: Fmt, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val (month, year) = fmt.yearMonthText(g.key)
-    val first = fmt.dayNumber(g.items.first().dateTaken)
-    val last = fmt.dayNumber(g.items.last().dateTaken)
-    val range = if (first == last) "${fmt.monthShort(g.key % 12 + 1)} $first" else "${fmt.monthShort(g.key % 12 + 1)} $first – $last"
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(232.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(p.placeholder)
-            .pressable(onClick = onClick)
-    ) {
-        com.galeria.app.ui.components.ThumbImage(g.cover, 768, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(cardShade))
-        Column(Modifier.padding(start = 18.dp, top = 14.dp)) {
-            Text(month, style = Type.title1.copy(fontSize = Type.title1.fontSize * .93f, shadow = shadowText), color = Color.White)
-            Text(year, style = Type.headline.copy(shadow = shadowText), color = Color.White.copy(alpha = .92f))
-        }
+    Column(Modifier.fillMaxWidth().pressable(onClick = onClick)) {
         Text(
-            "$range · ${plural(R.plurals.items_count, g.items.size)}",
-            style = Type.footnoteSemibold.copy(shadow = shadowText), color = Color.White,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 14.dp),
+            "${fmt.monthShort(g.key % 12 + 1)} ${g.key / 12}", style = Type.title2, color = p.label,
+            modifier = Modifier.padding(start = 2.dp, top = 10.dp),
         )
+        Spacer(Modifier.height(11.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1.5f)
+                .clip(RoundedCornerShape(11.dp))
+                .background(p.placeholder)
+        ) {
+            com.galeria.app.ui.components.ThumbImage(g.cover, 768, Modifier.fillMaxSize())
+            Text(
+                g.items.size.toString(), style = Type.subheadSemibold.copy(shadow = softShadow), color = Color.White,
+                modifier = Modifier.padding(start = 13.dp, top = 9.dp),
+            )
+        }
     }
 }
 
+/** iPhone's year card: the photo, 4:3, corners 11 dp, the year in its top corner (22 bold). */
 @Composable
 private fun YearCard(g: YearGroup, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(
         Modifier
             .fillMaxWidth()
-            .aspectRatio(1f / 1.02f)
-            .clip(RoundedCornerShape(28.dp))
+            .aspectRatio(4f / 3f)
+            .clip(RoundedCornerShape(11.dp))
             .background(p.placeholder)
             .pressable(onClick = onClick)
     ) {
         com.galeria.app.ui.components.ThumbImage(g.cover, 768, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(cardShade))
         Text(
-            g.year.toString(), style = Type.largeTitle.copy(shadow = shadowText), color = Color.White,
-            modifier = Modifier.padding(start = 20.dp, top = 16.dp),
+            g.year.toString(), style = Type.title2.copy(shadow = softShadow), color = Color.White,
+            modifier = Modifier.padding(start = 22.dp, top = 15.dp),
         )
     }
 }
 
-private val cardShade = Brush.verticalGradient(
-    0f to Color.Black.copy(alpha = .36f), .36f to Color.Transparent, .62f to Color.Transparent, 1f to Color.Black.copy(alpha = .34f),
-)
+/** A faint shadow under white text on a photo (iPhone shows none you can see, but keeps it legible). */
+private val softShadow = Shadow(Color.Black.copy(alpha = .25f), androidx.compose.ui.geometry.Offset(0f, .5f), 4f)
 
 /** The ↑↓ handle on the side: appears while scrolling, drag it to fly through the library. */
 @Composable

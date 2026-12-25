@@ -95,6 +95,10 @@ fun PageScreen(vm: AppViewModel, page: Page, actions: Actions, handle: GridHandl
         SettingsScreen(vm, backdrop, onBack)
         return
     }
+    if (page == Page.Map) {
+        MapPage(vm, backdrop, onBack)
+        return
+    }
     if (page == Page.Glass) {
         com.galeria.app.ui.settings.GlassSettingsScreen(vm, backdrop, onBack)
         return
@@ -288,6 +292,7 @@ fun pageTitle(page: Page): String = when (page) {
     Page.Selfies -> stringResource(R.string.mt_selfies)
     Page.LongExposure -> stringResource(R.string.mt_long)
     Page.RecentlyEdited -> stringResource(R.string.recently_edited)
+    Page.Map -> stringResource(R.string.map)
     is Page.Day -> page.title
 }
 

@@ -74,6 +74,8 @@ sealed class Page(val locked: Boolean = false) {
     data object Selfies : Page()
     data object LongExposure : Page()
     data object RecentlyEdited : Page()
+    /** Where the photos were taken (Pinned › Map). */
+    data object Map : Page()
 
     /** Pages that show a list of collections rather than a photo grid. */
     val isList: Boolean get() = this == AllAlbums || this == MediaTypesList || this == UtilitiesList || this == PinnedList || this == MemoriesList
@@ -214,6 +216,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 com.galeria.app.glass.SystemLens.loaded = true
             }
         }
+        // Where each photo was taken (for the Map), read in the background as the library changes.
+        viewModelScope.launch {
+            visible.debounce(2500).collect { lib -> if (lib.isNotEmpty()) runCatching { com.galeria.app.data.Locations.scan(getApplication(), lib) } }
+        }
         // Before / after glass (Settings): a shared state the glass reads while it draws.
         viewModelScope.launch { savedSettings.collect { s -> if (s != null) com.galeria.app.glass.GlassStyle.before = s.glassBefore } }
     }
@@ -326,6 +332,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Page.Hidden -> hidden
         Page.Deleted -> trashed.sortedBy { it.expiresAt }
         Page.Settings, Page.Glass -> emptyList()
+        Page.Map -> com.galeria.app.data.Locations.located.value.let { ll -> lib.filter { it.id in ll } }
     }
 
     /** In each group of identical photos, everything except the best copy (largest, favourite, oldest). */

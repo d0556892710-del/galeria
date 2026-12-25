@@ -20,7 +20,7 @@ launch(); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales he"); launch(
 W, H = [int(v) for v in re.search(r"(\d+)x(\d+)", sh("wm size")).groups()]
 # Into older photos (the bar shrinks), then back a little (it grows again): the bar sits over photos.
 sh(f"input swipe {W//2} {int(H*.35)} {W//2} {int(H*.70)} 1800"); time.sleep(1.2)
-sh(f"input swipe {W//2} {int(H*.60)} {W//2} {int(H*.55)} 900"); time.sleep(1.5)
+sh(f"input swipe {W//2} {int(H*.62)} {W//2} {int(H*.48)} 900"); time.sleep(1.5)
 shot("library_bar", wait=1.5)
 # A slow drag (no fling) moves the photos up by exactly the finger's travel: what was under the glass
 # in the last shot is now in the open, so the glass can be measured against what is behind it.
@@ -30,9 +30,18 @@ tx, ty = int(W * .72), int(H * .915)
 sh(f"input motionevent DOWN {tx} {ty}"); time.sleep(.5); shot("lens_held", wait=.2)
 sh(f"input motionevent UP {tx} {ty}"); time.sleep(1)
 sh(f"input swipe {W//2} {int(H*.30)} {W//2} {int(H*.72)} 600"); shot("library_compact", wait=1.8)   # older photos: compact bar
+# Months and Years (the compact bar's segments: Years · Months · All, right to left)
+cy = int(H * .9396)
+sh(f"input tap {int(W*.50)} {cy}"); shot("months", wait=2.2)
+sh(f"input tap {int(W*.68)} {cy}"); shot("years", wait=2.2)
+sh(f"input tap {int(W*.32)} {cy}"); time.sleep(2)
 sh(f"input swipe {W//2} {int(H*.60)} {W//2} {int(H*.50)} 600"); time.sleep(1.5)                    # grows back
 sh(f"input tap {int(W*.58)} {ty}"); shot("collections_bar", wait=2.5)
 shot("collections_bar_late", wait=3)   # the lens must have landed by now
+# How fast the emulator draws (slow frames slow the lens down, it runs on frame time)
+g = sh(f"dumpsys gfxinfo {PKG}")
+for line in g.splitlines():
+    if any(k in line for k in ("Total frames", "Janky frames", "50th percentile", "90th percentile", "99th percentile")): say("gfx", line.strip())
 # back to the library: search mode, then select mode
 sh(f"input tap {int(W*.80)} {ty}"); time.sleep(2)
 sh(f"input tap {int(W*.12)} {ty}"); shot("search_bar", wait=2.5)
@@ -58,4 +67,4 @@ say("before style set:", found)
 shot("settings_glass_style", wait=1)
 launch()
 shot("before_library_bar", wait=2)
-sh(f"input tap {int(W*.58)} {int(H*.915)}"); shot("before_collections_bar", wait=3)
+sh(f"input tap {int(W*.58)} {int(H*.915)}"); shot("before_collections_bar", wait=4)

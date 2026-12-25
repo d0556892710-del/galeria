@@ -445,4 +445,6 @@
     <string name="glass_style_before">לפני</string>
     <string name="glass_style_after">אחרי (כמו אייפון)</string>
     <string name="glass_style_footer">לפני = הזכוכית של גרסה 4.12. אחרי = הזכוכית שכוונה לפי הסרטון מהאייפון: טשטוש חזק יותר, הגוון של האייפון, שוליים שמגדילים ובחירה כהה יותר. משתנה רק הזכוכית. במצב כהה. במצב בהיר שניהם זהים.</string>
+    <string name="map">מפה</string>
+    <string name="map_no_places">עדיין אין תמונות עם מיקום</string>
 </resources>

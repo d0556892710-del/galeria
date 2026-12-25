@@ -76,7 +76,8 @@ fun normalizeSections(saved: List<String>): List<String> {
     return out
 }
 
-val DefaultPinned = listOf("fav", "saved", "videos", "shots")
+// iPhone: Favourites, Recently Saved, Map, then media types.
+val DefaultPinned = listOf("fav", "saved", "map", "videos", "shots")
 
 class SettingsStore(private val context: Context) {
     private object K {

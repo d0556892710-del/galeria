@@ -143,8 +143,12 @@ fun utilityEntries(vm: AppViewModel, lib: List<Media>, s: AppSettings): List<Ent
 fun pinnableEntries(vm: AppViewModel, lib: List<Media>, albums: List<Album>, tags: MediaTags, effects: Map<Long, LiveEffect>, s: AppSettings): Map<String, Entry> {
     val types = mediaTypeEntries(lib, tags, effects)
     val utils = utilityEntries(vm, lib, s)
-    return background("pinnable", types, utils, albums, lib) {
+    val located by com.galeria.app.data.Locations.located.collectAsState()
+    val mapTitle = stringResource(R.string.map)
+    return background("pinnable", types, utils, albums, lib, located, mapTitle) {
         val m = LinkedHashMap<String, Entry>()
+        // iPhone's Map tile (drawn as a map, see MapTile).
+        m["map"] = Entry("map", Sym.map, mapTitle, Page.Map, lib.filter { it.id in located })
         utils.filter { it.key != "hidden" && it.key != "deleted" }.forEach { m[it.key] = it }
         types.forEach { m[it.key] = it }
         albums.forEach { a ->

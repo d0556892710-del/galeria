@@ -513,6 +513,8 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
                 }, Modifier.onRootRect { moreRect = it })
                 GlassIconButton(backdrop, Sym.person, stringResource(R.string.profile), { vm.profileOpen = true }, iconSize = 24.dp, iconTint = p.secondaryLabel)
             }
+            // iPhone: Years and Months have no title bar, only the cards (and the bar below).
+            vm.tab == Tab.Library && vm.zoom != Zoom.All && picker == null -> {}
             else -> TopBar(if (picker != null) stringResource(R.string.choose_items) else stringResource(R.string.tab_library), { subtitleState.value }) {
                 if (picker != null) {
                     GlassTextButton(backdrop, stringResource(R.string.cancel), { bridge.cancelPick() })

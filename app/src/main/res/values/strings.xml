@@ -438,4 +438,6 @@
     <string name="glass_style_before">Before</string>
     <string name="glass_style_after">After (like iPhone)</string>
     <string name="glass_style_footer">Before is the glass of version 4.12. After is the glass fitted to the iPhone recording: heavier blur, iPhone’s tone, edges that magnify, a darker selection. Only the glass changes. In dark mode; light mode is the same in both.</string>
+    <string name="map">Map</string>
+    <string name="map_no_places">No photos with a location yet</string>
 </resources>

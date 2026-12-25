@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,11 +97,13 @@ fun CollectionsScreen(
                 "pinned" -> item(key = "pinned") {
                     Section("pinned", stringResource(R.string.pinned), collapsed, onToggle, onTitle = { onOpen(Page.PinnedList) },
                         action = stringResource(R.string.edit) to { onOpen(Page.PinnedList) }) {
-                        val side = if (settings.collectionsLarge) 176.dp else 120.dp
+                        // Measured on the recording: 120 dp tiles, 183 dp in the large layout.
+                        val side = if (settings.collectionsLarge) 183.dp else 120.dp
                         if (settings.collectionsRows) Tiles(pinned.map { Triple(it.icon, it.title, it.page) }, locked = emptySet(), onOpen = onOpen)
                         else LazyRow(contentPadding = PaddingValues(horizontal = 17.dp), horizontalArrangement = Arrangement.spacedBy(8.5.dp)) {
                             items(pinned, key = { it.key }) { e ->
-                                CoverCard(e.cover, e.title, e.icon, badge = if (e.key == "fav") Sym.heartFill else null, side = side) { onOpen(e.page) }
+                                if (e.key == "map") MapTile(side, e.title) { onOpen(e.page) }
+                                else CoverCard(e.cover, e.title, e.icon, badge = if (e.key == "fav") Sym.heartFill else null, side = side) { onOpen(e.page) }
                             }
                             item(key = "+") {
                                 Box(
@@ -158,13 +161,14 @@ fun CollectionsScreen(
                 }
                 // Like iPhone: always there, with "Create" and "No Albums Available" when there are none.
                 "albums" -> item(key = "albums") {
+                    // iPhone with no albums: "Create" sits in the empty card, not beside the title.
                     Section("albums", stringResource(R.string.albums), collapsed, onToggle, onTitle = if (albums.isNotEmpty()) ({ onOpen(Page.AllAlbums) }) else null,
-                        action = stringResource(R.string.create) to onNewAlbum) {
-                        if (albums.isEmpty()) EmptyCard(Sym.folder, stringResource(R.string.no_albums), stringResource(R.string.no_albums_sub))
+                        action = if (albums.isEmpty()) null else stringResource(R.string.create) to onNewAlbum) {
+                        if (albums.isEmpty()) EmptyCard(Sym.collections, stringResource(R.string.no_albums), stringResource(R.string.no_albums_sub), stringResource(R.string.create) to onNewAlbum)
                         else if (settings.collectionsRows) Tiles(albums.map { Triple(Sym.folder, it.name, it.page) }, locked = emptySet(), onOpen = onOpen)
                         else LazyRow(contentPadding = PaddingValues(horizontal = 17.dp), horizontalArrangement = Arrangement.spacedBy(8.5.dp)) {
                             items(albums, key = { it.key }) { a ->
-                                CoverCard(a.cover, a.name, Sym.photo, count = a.count, onLongPress = { r -> onAlbumMenu(a, r) }, side = if (settings.collectionsLarge) 176.dp else 120.dp) { onOpen(a.page) }
+                                CoverCard(a.cover, a.name, Sym.photo, count = a.count, onLongPress = { r -> onAlbumMenu(a, r) }, side = if (settings.collectionsLarge) 183.dp else 120.dp) { onOpen(a.page) }
                             }
                         }
                     }
@@ -198,7 +202,7 @@ fun CollectionsScreen(
 
 /** iPhone's empty collection: a grey card, its symbol in the corner, a title and a line at the bottom. */
 @Composable
-private fun EmptyCard(icon: ImageVector, title: String, sub: String) {
+private fun EmptyCard(icon: ImageVector, title: String, sub: String, action: Pair<String, () -> Unit>? = null) {
     val p = LocalPalette.current
     Box(
         Modifier.padding(horizontal = 17.dp).fillMaxWidth().heightIn(min = 156.dp)
@@ -206,6 +210,13 @@ private fun EmptyCard(icon: ImageVector, title: String, sub: String) {
             .padding(16.dp)
     ) {
         Icon(icon, null, Modifier.align(Alignment.TopStart).size(26.dp), tint = p.secondaryLabel)
+        // iPhone: the pill in the other top corner (28 dp, a lighter grey than the card).
+        if (action != null) Text(
+            action.first, style = Type.subheadSemibold, color = p.blue,
+            modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = 4.dp).height(28.dp).clip(RoundedCornerShape(14.dp))
+                .background(if (p.dark) androidx.compose.ui.graphics.Color(0xFF2C2C2E) else androidx.compose.ui.graphics.Color(0xFFE5E5EA))
+                .pressable(onClick = action.second).padding(horizontal = 15.dp).wrapContentHeight(Alignment.CenterVertically),
+        )
         Column(Modifier.align(Alignment.BottomStart).padding(top = 52.dp)) {
             Text(title, style = Type.headline, color = p.secondaryLabel)
             Text(sub, style = Type.subhead, color = p.secondaryLabel, modifier = Modifier.padding(top = 2.dp))
