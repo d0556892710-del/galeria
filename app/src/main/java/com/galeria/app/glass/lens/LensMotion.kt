@@ -66,7 +66,9 @@ class LensMotion(private val cfg: LensConfig) {
     /** The selection changed from outside: travel there (or jump, before the first layout). */
     fun select(i: Int, animate: Boolean = true) {
         if (i == selected && placed) return
-        selected = i.coerceIn(0, (centers.size - 1).coerceAtLeast(0))
+        // Before the first layout there are no items yet: keep the index as it is (layout fits it in).
+        // Clamping it to 0 here put the lens on the first item ("Years" on a page showing All).
+        selected = if (centers.isEmpty()) i.coerceAtLeast(0) else i.coerceIn(0, centers.lastIndex)
         if (!placed) return
         targetX = centers[selected.coerceIn(0, centers.lastIndex)]
         if (!animate) {
