@@ -314,9 +314,9 @@ private class GlassNode(
                     .68f to Color.White.copy(alpha = a * .14f), 1f to Color.White.copy(alpha = a * .7f),
                     start = Offset.Zero, end = Offset(w, h),
                 ),
-                style = Stroke(width = 2.2f * density),
+                // iPhone's rim is a hairline, barely lighter than the glass (no wide glowing band).
+                style = Stroke(width = 1.3f * density),
             )
-            drawOutline(outline, color = Color.White.copy(alpha = .10f * highlight), style = Stroke(width = 9f * density))
         }
         drawContent()
     }

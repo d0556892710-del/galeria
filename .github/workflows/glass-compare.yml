@@ -56,7 +56,7 @@ jobs:
               0) c="plasma:seagreen-gray80";; 1) c="plasma:gray30-gray95";; 2) c="plasma:gray55-white";;
               3) c="plasma:lightsteelblue-gray70";; 4) c="plasma:gray20-gray75";; *) c="plasma:gray60-gray90";;
             esac
-            convert -size 900x1200 $c -blur 0x1.5 -attenuate 0.5 +noise Gaussian testphotos/IMG_$i.jpg
+            convert -size 900x1200 $c -blur 0x1.5 -attenuate 0.5 +noise Gaussian -modulate 100,18 testphotos/IMG_$i.jpg
             exiftool -q -overwrite_original -DateTimeOriginal="2026:12:25 11:$i:00" testphotos/IMG_$i.jpg
           done
       - name: Enable KVM

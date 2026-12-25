@@ -143,13 +143,13 @@ class LensConfig {
         "sDisp", "קשת בשולי הזכוכית", "Edge rainbow",
         "קשת צבעים עדינה בשולי הכפתורים והסרגלים, כשיש מאחוריהם קצוות חדים (טקסט, תמונות). בזכוכית \"חלבית\" היא כמעט לא נראית, כי מה שמאחור מטושטש. 0 = בלי צבעים.",
         "A soft rainbow on the edges of buttons and bars where sharp edges lie behind them. Barely visible on frosted glass. 0 = none.",
-        0f, 1f, .35f,
+        0f, 1f, .15f,
     )
     val surfSpec = LensKnob(
         "sSpec", "ברק על הזכוכית", "Edge highlights",
         "הברק על שולי כל כפתור. הכיוון שלו משתנה לפי המקום של הכפתור במסך ותוך כדי שהוא זז, כמו אור אמיתי שנופל על זכוכית. 0 = בלי ברק (נשאר רק הקו הבהיר הרגיל).",
         "The shine on each button's edge; its direction follows where the button is and how it moves. 0 = none (only the usual light rim).",
-        0f, 1.6f, .7f,
+        0f, 1.6f, .35f,
     )
 
     val lensKnobs = listOf(zoom, refraction, band, dispersion, highlight, shadow)
