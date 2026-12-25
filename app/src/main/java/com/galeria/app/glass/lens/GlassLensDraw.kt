@@ -118,6 +118,7 @@ fun DrawScope.drawGlassLens(
     p.dp = dp
     p.tr = pill.red; p.tg = pill.green; p.tb = pill.blue
     p.ta = pill.alpha * (1f - lift01)
+    p.pillK = if (cfg.restClear) 0f else colors.pillK; p.pillPivot = colors.pillPivot
     p.lift = max(lift01, rest)
     p.shadow = cfg.shadow.value * lift01 * colors.shadowScale
     p.hlBg = 0f

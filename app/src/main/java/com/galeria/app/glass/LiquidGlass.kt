@@ -213,6 +213,7 @@ private class GlassNode(
     private var shader: Any? = null
     private var lensShader: Any? = null
     private var effectKey: Any? = null
+    private var effectAdaptive = false
     private var effect: androidx.compose.ui.graphics.RenderEffect? = null
     private val listener: () -> Unit = { if (isAttached) invalidateDraw() }
 
@@ -265,8 +266,10 @@ private class GlassNode(
                 // The light comes from a little further round for a surface further along the screen.
                 val across = if (rootW > 0f) ((pos.x + size.width / 2f) / rootW - .5f) else 0f
                 val angle = -.785f + across * 1.2f
+                // The adaptive grey is mixed in by the shader (it needs to see the brightness under the glass).
+                val adaptive = lensOn && tint == null && l.adaptLo > 0f
                 val key = listOf(
-                    size.width.roundToInt(), size.height.roundToInt(), radius.roundToInt(), l, density, lensOn,
+                    size.width.roundToInt(), size.height.roundToInt(), radius.roundToInt(), l, density, lensOn, adaptive,
                     if (lensOn) listOf(sys.surfRefr.value, sys.surfBand.value, sys.surfDisp.value, sys.surfSpec.value, (angle * 50f).roundToInt()) else null,
                 )
                 if (key != effectKey || effect == null) {
@@ -274,7 +277,8 @@ private class GlassNode(
                 var lensFx: android.graphics.RenderEffect? = null
                 if (lensOn && Build.VERSION.SDK_INT >= 33) {
                     val sh = lensShader ?: LensFx.newShader().also { lensShader = it }
-                    if (sh != null) lensFx = LensFx.surface(sh, sys, size.width, size.height, pad.toFloat(), radius, angle, density, l.refraction)
+                    if (sh != null) lensFx = LensFx.surface(sh, sys, size.width, size.height, pad.toFloat(), radius, angle, density, l.refraction,
+                        if (adaptive) floatArrayOf(l.tint.alpha, l.adaptLo, l.adaptSlope) else null)
                 }
                 if (lensFx == null && GlassFx.refractionSupported && l.refraction > 0f) {
                     try {
@@ -290,6 +294,7 @@ private class GlassNode(
                 // Blur first, then the lens: the rim bends and splits the already-softened backdrop.
                 effect = (if (lensFx != null && Build.VERSION.SDK_INT >= 31) android.graphics.RenderEffect.createChainEffect(lensFx, base) else base).asComposeRenderEffect()
                 effectKey = key
+                effectAdaptive = adaptive && lensFx != null
                 }
                 if (el.renderEffect !== effect) el.renderEffect = effect
                 el.topLeft = IntOffset(-pad, -pad)
@@ -298,7 +303,7 @@ private class GlassNode(
                     translate(b.origin.x - pos.x + pad, b.origin.y - pos.y + pad) { drawLayer(src) }
                 }
                 drawLayer(el)
-                drawRect(tint ?: l.tint)
+                if (!(adaptive && effectAdaptive)) drawRect(tint ?: l.tint)
             } else {
                 // No live backdrop (Android 11): an opaque frosted fill keeps text readable.
                 val base = tint ?: l.tint

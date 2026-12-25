@@ -72,14 +72,17 @@ data class LensColors(
     val shadowScale: Float = 1f,
     /** The resting selection when it is clear glass ([LensConfig.restClear]): a faint sheen. */
     val pillClear: Color = Color.White.copy(alpha = .06f),
+    /** The dark pill adapts: alpha × (1 + [pillK] × (brightness under it − [pillPivot])). */
+    val pillK: Float = 0f,
+    val pillPivot: Float = 0f,
 )
 
 /** iPhone's values, measured from iOS 26 Photos screenshots. */
 fun lensColors(dark: Boolean, accent: Color, glyph: Color): LensColors =
-    // Measured on the iPhone (dark): the resting pill darkens the bar's glass by ~40% over the black
-    // page (54 → 32) and by ~27% over photos (fitted against the photos once scrolled out from under
-    // the bar); one value can't do both, .34 is between them.
-    if (dark) LensColors(glyph, accent, Color.Black.copy(alpha = .34f), 1f, Color.White.copy(alpha = .06f))
+    // Measured on the iPhone (dark): the resting pill darkens the bar's glass by ~46% over the black
+    // page (57 → 31) and by ~27% over photos (fitted against the photos once scrolled out from under
+    // the bar). It follows the brightness under it: .365 at .375, ×1.26 at .22, ×.74 at .53.
+    if (dark) LensColors(glyph, accent, Color.Black.copy(alpha = .365f), 1f, Color.White.copy(alpha = .06f), pillK = -1.68f, pillPivot = .375f)
     else LensColors(glyph, accent, Color.Black.copy(alpha = .075f), .6f, Color.Black.copy(alpha = .035f))
 
 /**
@@ -372,6 +375,7 @@ private class LensNode(var e: LensElement) : Modifier.Node(), DrawModifierNode, 
         p.dp = dp
         p.tr = pill.red; p.tg = pill.green; p.tb = pill.blue
         p.ta = pill.alpha * (1f - lift01)
+        p.pillK = if (cfg.restClear) 0f else col.pillK; p.pillPivot = col.pillPivot
         p.lift = optics
         p.shadow = cfg.shadow.value * lift01 * col.shadowScale
         p.hlBg = 0f
