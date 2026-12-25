@@ -1,0 +1,97 @@
+name: Photos iPhone tour
+
+# Walks through Photos in the same order as the user's iPhone screen recording and saves a screenshot of
+# every step, for a side-by-side with the iPhone. It does not publish anything.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/iphone_tour.py'
+      - '.github/workflows/iphone-tour.yml'
+  workflow_dispatch:
+
+jobs:
+  tour:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - name: Gradle wrapper jar
+        run: |
+          mkdir -p gradle/wrapper
+          curl -L "https://github.com/gradle/gradle/raw/v8.7.0/gradle/wrapper/gradle-wrapper.jar" -o gradle/wrapper/gradle-wrapper.jar
+          chmod +x gradlew
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: ${{ runner.os }}-gradle-
+      - name: Build for the virtual phone (x86_64)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p app/src/main/assets/models
+          gh release download ai-models -p clip_tokenizer.json -p auto_scenes.json -D app/src/main/assets/models --clobber || true
+          gh release download models-1 -p models.json -D app/src/main/assets/models --clobber
+          set -o pipefail
+          ./gradlew assembleRelease -Pabi=x86_64 --no-daemon -q 2>&1 | tee build.log
+          mkdir -p apk && cp app/build/outputs/apk/release/app-release.apk apk/app-release.apk
+      - name: Compile errors
+        if: failure()
+        run: |
+          grep -E '^e: |error:' -A3 build.log | head -120 || true
+      - name: Test media (2 photos + 1 video, like the recording)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick libimage-exiftool-perl ffmpeg >/dev/null
+          pip3 install -q --break-system-packages pillow 2>/dev/null || pip3 install -q pillow || true
+          mkdir -p testphotos
+          convert -size 1117x1986 plasma:orange-pink -blur 0x6 testphotos/IMG_0003.jpg
+          convert -size 1600x1200 plasma:green-sienna -blur 0x4 testphotos/IMG_0002.jpg
+          exiftool -q -overwrite_original -Make=Apple -Model="iPhone 14" -LensModel="iPhone 14 front camera 2.71mm f/1.9" \
+            -DateTimeOriginal="2026:12:25 03:17:00" -CreateDate="2026:12:25 03:17:00" -FNumber=1.9 -ExposureTime=1/60 -ISO=400 -FocalLength=2.7 \
+            -GPSLatitude=32.0849 -GPSLatitudeRef=N -GPSLongitude=34.8352 -GPSLongitudeRef=E testphotos/IMG_0003.jpg
+          exiftool -q -overwrite_original -Make=Apple -Model="iPhone 14" -DateTimeOriginal="2026:12:20 16:40:00" testphotos/IMG_0002.jpg
+          ffmpeg -v error -f lavfi -i testsrc2=size=1080x1920:rate=30 -t 1 -pix_fmt yuv420p testphotos/IMG_0001.mp4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Photos on a virtual phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          disk-size: 6G
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: |
+            adb wait-for-device; adb shell settings put global hide_error_dialogs 1 || true
+            timeout 300 adb install -r apk/app-release.apk
+            for p in READ_EXTERNAL_STORAGE ACCESS_MEDIA_LOCATION READ_MEDIA_IMAGES READ_MEDIA_VIDEO POST_NOTIFICATIONS; do adb shell pm grant com.galeria.app android.permission.$p || true; done
+            adb shell appops set com.galeria.app MANAGE_MEDIA allow || true
+            adb shell mkdir -p /sdcard/DCIM/Camera
+            for f in testphotos/*; do b=$(basename $f); adb push $f /sdcard/DCIM/Camera/$b >/dev/null; adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/DCIM/Camera/$b >/dev/null; done
+            sleep 6
+            timeout 1800 python3 .github/iphone_tour.py || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-tour-shots
+          path: |
+            tour
+            tour.txt
+          retention-days: 14
+      - name: Results
+        if: always()
+        run: cat tour.txt 2>/dev/null || echo "no results"
