@@ -16,7 +16,9 @@ on:
       - '.github/workflows/auto-scenes.yml'
       - '.github/workflows/models-pack.yml'
       - '.github/auto_scenes.py'
-      # The iPhone tour only takes screenshots.
+      # The iPhone tour and the glass shots only take screenshots.
+      - '.github/glass_shots.py'
+      - '.github/workflows/glass-compare.yml'
       - '.github/iphone_tour.py'
       - '.github/workflows/iphone-tour.yml'
       # Lens Lab is a separate test app with its own workflow.

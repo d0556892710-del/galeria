@@ -143,6 +143,8 @@ fun PhotosRoot(vm: AppViewModel) {
                     when {
                         overlays.prompt != null -> overlays.closePrompt()
                         overlays.sheet != null -> overlays.closeSheet()
+                        overlays.menus.isNotEmpty() && overlays.peek != null -> overlays.menus.removeAt(overlays.menus.lastIndex)
+                        overlays.peek != null -> overlays.closePeek()
                         else -> overlays.closeMenus()
                     }
                 }
