@@ -299,20 +299,25 @@ fun Viewer(
         else { infoOpen = false; animShift(0f) { scope.launch { infoScroll.scrollTo(0) } } }
     }
     /** A drag on the photo while Info is open, or upwards from rest (finger up = negative). */
+    var infoDragFrom by remember { mutableFloatStateOf(-1f) }
     fun infoDrag(dy: Float) {
-        android.util.Log.d("PhotosInfo", "drag dy=$dy shift=$infoShift open=$infoOpen h=${boxSize.height}")
         infoAnim?.cancel()
+        if (infoDragFrom < 0f) infoDragFrom = infoShift
         if (!infoOpen) { infoOpen = true; chrome = true }
         infoShift = (infoShift - dy).coerceIn(0f, maxShift())
     }
     /** The finger lifts: Info opens or closes, or stays where it was left if pushed past open. */
     fun infoEnd(vy: Float) {
-        android.util.Log.d("PhotosInfo", "end vy=$vy shift=$infoShift open=${openShift()}")
         val s = infoShift
+        val from = infoDragFrom.coerceAtLeast(0f)
+        infoDragFrom = -1f
         when {
-            vy > .5f -> showInfo(false)
-            vy < -.5f -> if (s < openShift()) showInfo(true)
-            s < openShift() * .5f -> showInfo(false)
+            vy > .35f -> showInfo(false)
+            vy < -.35f -> if (s < openShift()) showInfo(true)
+            // From the photo: a short push up is enough, like iPhone.
+            from < 1f -> showInfo(s > openShift() * .18f)
+            // From Info: pulled down a fifth of the way closes it.
+            s < from - openShift() * .2f -> showInfo(false)
             s < openShift() -> showInfo(true)
         }
     }
@@ -926,15 +931,14 @@ private fun MediaPage(
                                 ev.changes.forEach { it.consume() }
                             }
                             4 -> {
-                                onInfoDrag(pan.y)
+                                if (pan.y != 0f) onInfoDrag(pan.y)
                                 val now = ev.changes.firstOrNull()?.uptimeMillis ?: 0L
-                                if (lastTime > 0 && now > lastTime) vy = pan.y / (now - lastTime)
-                                lastTime = now
+                                if (down > 0 && pan.y != 0f && lastTime > 0 && now > lastTime) vy = .6f * vy + .4f * pan.y / (now - lastTime)
+                                if (down > 0) lastTime = now
                                 ev.changes.forEach { it.consume() }
                             }
                         }
                     } while (ev.changes.any { it.pressed })
-                    android.util.Log.d("PhotosInfo", "gesture mode=$mode total=$total zoomed=${zs.zoomed}")
                     when (mode) {
                         1 -> if (zs.scale < 1f) scope.launch {
                             // A filled photo pinched smaller settles on the whole photo (or back to filling, if only a little).

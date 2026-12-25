@@ -232,7 +232,8 @@ private fun Section(id: String, title: String, collapsed: Set<String>, onToggle:
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                 Text(title, style = Type.title2, color = p.label, maxLines = 1)
-                Icon(Sym.chevronForward, null, Modifier.padding(start = 4.dp, top = 1.dp).size(14.dp), tint = p.secondaryLabel.copy(alpha = .7f))
+                // Only sections that open somewhere have the chevron, as on iPhone.
+                if (onTitle != null) Icon(Sym.chevronForward, null, Modifier.padding(start = 4.dp, top = 1.dp).size(14.dp), tint = p.secondaryLabel.copy(alpha = .7f))
                 }
             }
             val label = stringResource(if (shut) R.string.expand else R.string.collapse)

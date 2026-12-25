@@ -203,7 +203,7 @@ internal fun InfoPanel(
                 MapView(m, latLong, Modifier.fillMaxWidth().height(176.dp).pressable { bridge.openMaps(latLong[0], latLong[1]) })
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        (place ?: "%.4f, %.4f".format(latLong[0], latLong[1])) + "  ›", style = Type.subhead, color = p.blue,
+                        (place ?: "\u2066%.4f, %.4f\u2069".format(java.util.Locale.US, latLong[0], latLong[1])) + "  ›", style = Type.subhead, color = p.blue,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).pressable { bridge.openMaps(latLong[0], latLong[1]) },
                     )

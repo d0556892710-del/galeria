@@ -92,7 +92,9 @@ object Places {
         for (ty in y0..y1) for (tx in x0..x1) {
             if (ty < 0 || ty >= n) continue
             val b = tile(ctx, style, zoom, ((tx % n) + n) % n, ty) ?: continue
-            c.drawBitmap(b, (tx * tile - left).roundToInt().toFloat(), (ty * tile - top).roundToInt().toFloat(), paint)
+            // Drawn at the tile's place and size, whatever size the server sent (256 or 512 px).
+            val x = (tx * tile - left).toFloat(); val y = (ty * tile - top).toFloat()
+            c.drawBitmap(b, null, android.graphics.RectF(x, y, x + tile, y + tile), paint)
             b.recycle(); any = true
         }
         if (any) out else { out.recycle(); null }
