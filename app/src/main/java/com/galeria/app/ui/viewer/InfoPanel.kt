@@ -296,7 +296,7 @@ private fun MapView(m: Media, ll: DoubleArray, modifier: Modifier) {
             }
         }
         Text(
-            stringResource(R.string.map_credit), style = Type.caption2.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal),
+            "\u2066" + stringResource(R.string.map_credit) + "\u2069", style = Type.caption2.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal),
             color = if (p.dark) Color.White.copy(alpha = .55f) else Color.Black.copy(alpha = .45f),
             modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
         )

@@ -361,7 +361,7 @@
     <string name="keywords">Keywords</string>
     <string name="keyword_hint">Keyword</string>
     <string name="add_location">Add Location</string>
-    <string name="map_credit">© OpenStreetMap · CARTO</string>
+    <string name="map_credit">© OpenStreetMap</string>
     <string name="auto_play_motion">Auto-Play Motion</string>
     <string name="loop_videos">Loop Videos</string>
     <string name="full_hdr">View Full HDR</string>

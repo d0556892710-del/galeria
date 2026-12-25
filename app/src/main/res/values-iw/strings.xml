@@ -368,7 +368,7 @@
     <string name="keywords">מילות מפתח</string>
     <string name="keyword_hint">מילת מפתח</string>
     <string name="add_location">הוספת מיקום</string>
-    <string name="map_credit">© OpenStreetMap · CARTO</string>
+    <string name="map_credit">© OpenStreetMap</string>
     <string name="auto_play_motion">הפעלה אוטומטית של תנועה</string>
     <string name="loop_videos">סרטונים בלולאה</string>
     <string name="full_hdr">הצגת HDR מלא</string>

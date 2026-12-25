@@ -94,15 +94,14 @@ if t:
     # Info: swipe up (as on the iPhone); the ⓘ button if the swipe does nothing
     swipe(540, 1500, 540, 700, 300); shot("info_swipe", wait=1.4); labels()
     if not find(k("add_caption")):
-        # a slower, finger-like drag
-        sh("input motionevent DOWN 540 1600"); time.sleep(.05)
-        for yy in range(1560, 760, -40): sh(f"input motionevent MOVE 540 {yy}")
-        sh("input motionevent UP 540 760"); shot("info_drag", wait=1.4); labels()
-    if not find(k("add_caption")):
         tapk("info", lowest=True); shot("info"); labels()
     swipe(540, 1900, 540, 1200, 450); shot("info_scrolled")
     swipe(540, 1900, 540, 1100, 450); shot("info_scrolled_more")
-    swipe(540, 500, 540, 1800, 300); swipe(540, 500, 540, 1800, 300); shot("info_closed")
+    # pull the photo back down: the list goes to its top first, then Info closes
+    for _ in range(3):
+        if not find(k("add_caption")): break
+        swipe(540, 1000, 540, 2000, 250)
+    shot("info_closed")
     # … menu
     if tapk("more"): shot("viewer_more_menu"); labels(); back()
     # heart

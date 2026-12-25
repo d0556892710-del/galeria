@@ -27,7 +27,7 @@ import kotlin.math.tan
 /**
  * Place names and small maps for photos with a location, like the iPhone's Info panel and the
  * viewer's title ("בני ברק - הפועל המזרחי א'"). Names come from Android's geocoder in the app's
- * language; maps are OpenStreetMap tiles drawn by CARTO (dark at night, light by day). Both are
+ * language; maps are OpenStreetMap's own tiles (turned to a night map in dark mode). Both are
  * cached on the phone, so each place is looked up once.
  */
 object Places {
@@ -70,8 +70,8 @@ object Places {
      */
     suspend fun map(ctx: Context, lat: Double, lon: Double, w: Int, h: Int, dark: Boolean, zoom: Int = 15): Bitmap? = withContext(Dispatchers.IO) {
         if (w <= 0 || h <= 0) return@withContext null
-        val style = if (dark) "dark_all" else "rastertiles/voyager"
-        val tile = 512 // @2x tiles
+        val style = "osm"
+        val tile = 512 // 256 px tiles drawn twice as large, so the street names can be read
         val n = 1 shl zoom
         val px = (lon + 180.0) / 360.0 * n * tile
         val latR = lat * PI / 180.0
@@ -83,10 +83,13 @@ object Places {
         val c = Canvas(out)
         c.drawColor(if (dark) 0xFF2B2B2D.toInt() else 0xFFF2EFE9.toInt())
         val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-            // CARTO's night map is near black; lifted to the grey of iPhone's dark map.
-            if (dark) colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(floatArrayOf(
-                2f, 0f, 0f, 0f, 24f, 0f, 2f, 0f, 0f, 24f, 0f, 0f, 2f, 0f, 26f, 0f, 0f, 0f, 1f, 0f,
-            )))
+            // Night map: colours inverted and turned back round the colour wheel (water stays blue,
+            // parks green), then dimmed to the grey of iPhone's dark map.
+            if (dark) colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply {
+                set(floatArrayOf(-1f, 0f, 0f, 0f, 255f, 0f, -1f, 0f, 0f, 255f, 0f, 0f, -1f, 0f, 255f, 0f, 0f, 0f, 1f, 0f))
+                postConcat(hueRotate180())
+                postConcat(android.graphics.ColorMatrix(floatArrayOf(.82f, 0f, 0f, 0f, 6f, 0f, .82f, 0f, 0f, 6f, 0f, 0f, .82f, 0f, 8f, 0f, 0f, 0f, 1f, 0f)))
+            })
         }
         var any = false
         for (ty in y0..y1) for (tx in x0..x1) {
@@ -100,12 +103,23 @@ object Places {
         if (any) out else { out.recycle(); null }
     }
 
+    /** A hue rotation by 180°, keeping brightness (the standard luminance-preserving matrix). */
+    private fun hueRotate180(): android.graphics.ColorMatrix {
+        val c = -1f; val s = 0f
+        val lr = .213f; val lg = .715f; val lb = .072f
+        return android.graphics.ColorMatrix(floatArrayOf(
+            lr + c * (1 - lr) + s * (-lr), lg + c * (-lg) + s * (-lg), lb + c * (-lb) + s * (1 - lb), 0f, 0f,
+            lr + c * (-lr) + s * .143f, lg + c * (1 - lg) + s * .14f, lb + c * (-lb) + s * (-.283f), 0f, 0f,
+            lr + c * (-lr) + s * (-(1 - lr)), lg + c * (-lg) + s * lg, lb + c * (1 - lb) + s * lb, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f,
+        ))
+    }
+
     private fun tile(ctx: Context, style: String, z: Int, x: Int, y: Int): Bitmap? {
         val f = File(ctx.cacheDir, "maptiles/${style.replace('/', '_')}/$z/$x/$y.png")
         if (f.length() > 0) BitmapFactory.decodeFile(f.path)?.let { return it }
         return runCatching {
-            val sub = "abcd"[(x + y) and 3]
-            val c = (URL("https://$sub.basemaps.cartocdn.com/$style/$z/$x/$y@2x.png").openConnection() as HttpURLConnection).apply {
+            val c = (URL("https://tile.openstreetmap.org/$z/$x/$y.png").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 6000; readTimeout = 8000
                 setRequestProperty("User-Agent", "Photos-Android (com.galeria.app)")
             }
