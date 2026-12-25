@@ -80,7 +80,9 @@ fun MapTile(side: Dp, title: String, onClick: () -> Unit) {
     val frame = remember(located) { Locations.frame(located.values) }
     var bmp by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(frame, p.dark, px) {
-        bmp = Places.map(ctx, frame.lat, frame.lon, px, px, p.dark, frame.zoomFor(px, px, 3, 12))
+        // iPhone's tile shows the region (the coast from Netanya to Tel Aviv), not the street,
+        // even when the photos are all in one town: no closer than zoom 8.
+        bmp = Places.map(ctx, frame.lat, frame.lon, px, px, p.dark, frame.zoomFor(px, px, 3, 8))
     }
     Box(
         Modifier
