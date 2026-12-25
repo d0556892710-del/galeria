@@ -631,7 +631,26 @@ fun Viewer(
                     }
                 }
                 val openMore = { overlays.menu(moreRect, moreMenu(cur, vs.ctx, actions, bridge, overlays, vm, more) { slideshow = true }) }
-                if (grouped) {
+                val rateable = viewSettings.ratings && cur.id > 0 && vs.ctx != ViewerCtx.External
+                if (rateable) {
+                    // "Show Rating Controls": ★ beside …, a menu of 1–5 stars.
+                    val stars = com.galeria.app.data.Ratings.map[cur.id] ?: 0
+                    var starRect by remember { mutableStateOf(Rect.Zero) }
+                    GlassSurface(backdrop, Modifier.align(Alignment.CenterEnd).height(44.dp), RoundedCornerShape(22.dp)) {
+                        Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (grouped) TopPill(Sym.hexagon, stringResource(R.string.spatial_scene), on = spatialId != null, busy = spatialBusy) {
+                                spatialId = if (spatialId == null) cur.id else null
+                            }
+                            TopPill(if (stars > 0) Sym.starFill else Sym.star, stringResource(R.string.rating), Modifier.onRootRect { starRect = it }) {
+                                overlays.menu(starRect, com.galeria.app.ui.components.MenuSpec(groups = listOf(
+                                    listOf(MenuItem(ctxRes.getString(R.string.unrated), checked = stars == 0) { com.galeria.app.data.Ratings.set(appCtx, cur.id, 0) }),
+                                    (5 downTo 1).map { n -> MenuItem("★".repeat(n), checked = stars == n) { com.galeria.app.data.Ratings.set(appCtx, cur.id, n) } },
+                                )))
+                            }
+                            TopPill(Sym.ellipsis, stringResource(R.string.more), Modifier.onRootRect { moreRect = it }, onClick = openMore)
+                        }
+                    }
+                } else if (grouped) {
                     // Spatial Scene sits with More in one capsule, like iPhone.
                     GlassSurface(backdrop, Modifier.align(Alignment.CenterEnd).height(44.dp), RoundedCornerShape(22.dp)) {
                         Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -989,7 +1008,7 @@ private fun Toolbar(
                     PillIcon(if (m.isFavorite) Sym.heartFill else Sym.heart, favLabel, null, onFav)
                 }
                 PillIcon(Sym.info, stringResource(R.string.info), null, onInfo, filled = infoOn)
-                if (canEdit) PillIcon(Sym.sliders, stringResource(R.string.edit), null) { onEdit(editMsg) }
+                if (canEdit) PillIcon(Sym.sliders, stringResource(R.string.edit), null, onClick = { onEdit(editMsg) })
             }
         }
         Spacer(Modifier.weight(1f))

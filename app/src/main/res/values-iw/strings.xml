@@ -394,4 +394,6 @@
     <string name="profile">פרופיל</string>
     <string name="show_all">הצגת הכל</string>
     <string name="collapse_all">כיווץ הכל</string>
+    <string name="rating">דירוג</string>
+    <string name="unrated">ללא דירוג</string>
 </resources>

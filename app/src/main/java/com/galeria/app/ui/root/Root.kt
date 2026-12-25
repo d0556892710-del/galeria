@@ -114,6 +114,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun PhotosRoot(vm: AppViewModel) {
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val ratingCtx = LocalContext.current
+    LaunchedEffect(settings.ratings) { com.galeria.app.data.Ratings.load(ratingCtx); com.galeria.app.data.Ratings.show = settings.ratings }
     val settingsReady by vm.settingsReady.collectAsStateWithLifecycle()
     // Wait the few milliseconds it takes to read the settings, so the first frame is already in the
     // chosen theme and order (no flash of the wrong theme or of hidden albums).

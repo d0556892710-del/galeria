@@ -49,6 +49,9 @@ object Sym {
     val chevronUp = build("chevronUp") { s("M4.8 15.4l7.2-7.2 7.2 7.2", 2.8f) }
     val ellipsis = build("ellipsis") { f(circle(5.2f, 12f, 2.05f)); f(circle(12f, 12f, 2.05f)); f(circle(18.8f, 12f, 2.05f)) }
     val heart = build("heart") { s(HEART, 2f) }
+    private const val STAR = "M12 3.3l2.55 5.4 5.9.75-4.35 4.1 1.1 5.85L12 16.55 6.8 19.4l1.1-5.85L3.55 9.45l5.9-.75z"
+    val star = build("star") { s(STAR, 1.9f) }
+    val starFill = build("starFill") { f(STAR) }
     val heartFill = build("heartFill") { f(HEART) }
     val info = build("info") {
         s(circle(11f, 13f, 8.2f), 1.9f); s("M11 12.1v5", 2.1f); f(circle(11f, 9.1f, 1.25f))

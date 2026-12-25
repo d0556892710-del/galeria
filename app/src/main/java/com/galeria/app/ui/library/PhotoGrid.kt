@@ -412,6 +412,10 @@ private fun GridCell(
         if (!small && m.isVideo && m.duration > 0 && days == null) {
             Text(duration(m.duration), style = shadow, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 4.dp))
         }
+        // iPhone with "Show Rating Controls": the stars in the top corner.
+        if (!small && days == null && com.galeria.app.data.Ratings.show) com.galeria.app.data.Ratings.map[m.id]?.let { n ->
+            Text("★$n", style = shadow, modifier = Modifier.align(Alignment.TopStart).padding(start = 5.dp, top = 4.dp))
+        }
         if (!small && m.isFavorite && days == null) {
             Icon(Sym.heartFill, null, tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 5.dp).size(13.dp))
         }

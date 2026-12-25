@@ -387,4 +387,6 @@
     <string name="profile">Profile</string>
     <string name="show_all">Show All</string>
     <string name="collapse_all">Collapse All</string>
+    <string name="rating">Rating</string>
+    <string name="unrated">Unrated</string>
 </resources>

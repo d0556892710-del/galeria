@@ -1,7 +1,6 @@
 package com.galeria.app.ui.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -34,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,13 +93,18 @@ fun ProfileSheet(vm: AppViewModel, backdrop: Backdrop, onClose: () -> Unit) {
     val closeLabel = stringResource(R.string.close)
 
     // Slides up from the bottom; follows the finger down and closes past a point.
-    val drop = remember { Animatable(2400f) }
+    var drop by remember { mutableFloatStateOf(2400f) }
+    var anim by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun animDrop(to: Float, spec: androidx.compose.animation.core.AnimationSpec<Float>, after: () -> Unit = {}) {
+        anim?.cancel()
+        anim = scope.launch { androidx.compose.animation.core.animate(drop, to, animationSpec = spec) { v, _ -> drop = v }; after() }
+    }
     var closing by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { drop.animateTo(0f, spring(dampingRatio = .9f, stiffness = 320f)) }
+    LaunchedEffect(Unit) { animDrop(0f, spring(dampingRatio = .9f, stiffness = 320f)) }
     fun close() {
         if (closing) return
         closing = true
-        scope.launch { drop.animateTo(2600f, tween(260)); onClose() }
+        animDrop(2600f, tween(260)) { onClose() }
     }
     BackHandler { close() }
     var page by remember { mutableIntStateOf(0) } // 0 = options, 1 = keywords
@@ -107,24 +112,24 @@ fun ProfileSheet(vm: AppViewModel, backdrop: Backdrop, onClose: () -> Unit) {
     val pull = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < 0f && drop.value > 0f) {
-                    val take = maxOf(available.y, -drop.value)
-                    scope.launch { drop.snapTo(drop.value + take) }
+                if (available.y < 0f && drop > 0f) {
+                    val take = maxOf(available.y, -drop)
+                    anim?.cancel(); drop += take
                     return Offset(0f, take)
                 }
                 return Offset.Zero
             }
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (available.y > 0f && source == NestedScrollSource.UserInput) {
-                    scope.launch { drop.snapTo(drop.value + available.y) }
+                    anim?.cancel(); drop += available.y
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
             }
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (drop.value <= 0f) return Velocity.Zero
-                if (drop.value > with(density) { 140.dp.toPx() } || available.y > 1800f) close()
-                else drop.animateTo(0f, spring(dampingRatio = .85f, stiffness = 420f))
+                if (drop <= 0f) return Velocity.Zero
+                if (drop > with(density) { 140.dp.toPx() } || available.y > 1800f) close()
+                else animDrop(0f, spring(dampingRatio = .85f, stiffness = 420f))
                 return available
             }
         }
@@ -134,7 +139,7 @@ fun ProfileSheet(vm: AppViewModel, backdrop: Backdrop, onClose: () -> Unit) {
         // Dim behind the sheet.
         Box(
             Modifier.fillMaxSize()
-                .graphicsLayer { alpha = (1f - drop.value / 1600f).coerceIn(0f, 1f) }
+                .graphicsLayer { alpha = (1f - drop / 1600f).coerceIn(0f, 1f) }
                 .background(Color.Black.copy(alpha = .45f))
                 .pressable(role = Role.Button) { close() }
         )
@@ -143,7 +148,7 @@ fun ProfileSheet(vm: AppViewModel, backdrop: Backdrop, onClose: () -> Unit) {
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(top = 10.dp)
-                .offset { IntOffset(0, drop.value.roundToInt()) }
+                .offset { IntOffset(0, drop.roundToInt()) }
                 .clip(RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp))
                 .background(sheetBg)
                 .clickable(remember { MutableInteractionSource() }, indication = null) {} // taps inside don't reach the dim
