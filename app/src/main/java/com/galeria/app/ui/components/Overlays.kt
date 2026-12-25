@@ -365,7 +365,10 @@ private fun MenuPanel(
                 val s = scale.value * dimScale
                 scaleX = s; scaleY = s
                 transformOrigin = TransformOrigin(if (openRight) 0f else 1f, 0f)
-            },
+            }
+            // The glass only sees the photos, not the bar above them: without a base, the title and the
+            // button the menu grows from showed through it sharp. On iPhone the menu covers them.
+            .background(LocalPalette.current.background, RoundedCornerShape(26.dp)),
         shape = RoundedCornerShape(26.dp),
         elevation = 26.dp,
         contentAlignment = Alignment.TopStart,
@@ -473,7 +476,7 @@ private fun PeekLayer(backdrop: Backdrop?, pk: PeekSpec, screenW: Float, screenH
                     val s = .6f + .4f * grow.value
                     scaleX = s; scaleY = s; alpha = grow.value.coerceIn(0f, 1f)
                     transformOrigin = TransformOrigin(if (openRight) 0f else 1f, 0f)
-                },
+                }.background(p.background, RoundedCornerShape(26.dp)),
                 shape = RoundedCornerShape(26.dp),
                 elevation = 26.dp,
                 contentAlignment = Alignment.TopStart,
