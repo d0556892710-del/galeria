@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -496,6 +497,19 @@ private fun EditorContent(vm: AppViewModel, m: Media, onClose: () -> Unit) {
                 } else {
                     CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.align(Alignment.Center).size(28.dp))
                 }
+                // iPhone: the tool or filter in use, in a small dark label at the bottom of the photo.
+                val onPhoto = when {
+                    comparing || markup || cleaning || b == null -> null
+                    tab == EditTab.Adjust -> stringResource(tool.label)
+                    tab == EditTab.Filters -> stringResource(params.filter.label)
+                    tab == EditTab.Crop && !aspectOpen -> stringResource(listOf(R.string.straighten, R.string.vertical, R.string.horizontal)[cropTool.ordinal])
+                    else -> null
+                }
+                if (onPhoto != null) Text(
+                    onPhoto, style = Type.subheadSemibold, color = Color.White,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp)
+                        .background(Color.Black.copy(alpha = .42f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+                )
                 if (comparing) {
                     GlassSurface(backdrop, Modifier.align(Alignment.TopCenter).padding(top = 8.dp).height(30.dp), RoundedCornerShape(15.dp)) {
                         Text(stringResource(R.string.a_original).uppercase(), style = Type.caption1Semibold.copy(letterSpacing = 1.sp), color = Color.White, modifier = Modifier.padding(horizontal = 12.dp))
@@ -729,8 +743,6 @@ private fun EditPreview(bmp: Bitmap, params: EditParams, shader: Any?, modifier:
 internal fun AdjustPanel(params: EditParams, tool: Tool, onTool: (Tool) -> Unit, onValue: (Float) -> Unit) {
     val state = rememberLazyListState()
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        ToolLabel(stringResource(tool.label))
-        Spacer(Modifier.height(8.dp))
         SnapRow(Tool.entries, tool.ordinal, onSelect = { onTool(Tool.entries[it]) }, state = state, itemWidth = 50.dp, gap = 12.dp) { _, t, sel ->
             ToolCircle(t, params.eff(t), sel)
         }
@@ -744,8 +756,6 @@ internal fun FiltersPanel(small: Bitmap?, params: EditParams, onFilter: (Filter)
     val state = rememberLazyListState()
     val shaders = remember { Filter.entries.map { EditRender.newShader() } }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        ToolLabel(stringResource(params.filter.label))
-        Spacer(Modifier.height(8.dp))
         SnapRow(Filter.entries, params.filter.ordinal, onSelect = { onFilter(Filter.entries[it]) }, state = state, itemWidth = 62.dp, gap = 8.dp) { i, f, sel ->
             FilterThumb(small, params, f, shaders[i], sel)
         }
@@ -759,7 +769,10 @@ internal fun FiltersPanel(small: Bitmap?, params: EditParams, onFilter: (Filter)
 private fun FilterThumb(small: Bitmap?, params: EditParams, f: Filter, shader: Any?, selected: Boolean) {
     val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
     val input = remember(small) { small?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) } }
-    Box(Modifier.size(if (selected) 62.dp else 54.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = .08f))) {
+    Box(
+        Modifier.size(if (selected) 62.dp else 54.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = .08f))
+            .then(if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(8.dp)) else Modifier)
+    ) {
         val b = small ?: return@Box
         Canvas(Modifier.fillMaxSize()) {
             val w = b.width.toFloat(); val h = b.height.toFloat()
@@ -790,8 +803,7 @@ private fun CropPanel(
     val labels = listOf(R.string.straighten, R.string.vertical, R.string.horizontal)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         val v = when (cropTool) { CropTool.Straighten -> params.straighten; CropTool.Vertical -> params.vertical * 100f; CropTool.Horizontal -> params.horizontal * 100f }
-        ToolLabel(stringResource(labels[cropTool.ordinal]) + "  " + (if (cropTool == CropTool.Straighten) "${v.roundToInt()}°" else "${v.roundToInt()}"))
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(4.dp))
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
                 CropTool.entries.forEach { t ->

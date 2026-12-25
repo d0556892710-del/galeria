@@ -100,7 +100,7 @@ if t:
     # pull the photo back down: the list goes to its top first, then Info closes
     for _ in range(3):
         if not find(k("add_caption")): break
-        swipe(540, 1000, 540, 2000, 250)
+        swipe(540, 120, 540, 1300, 400)   # on the photo, above Info
     shot("info_closed")
     # … menu
     if tapk("more"): shot("viewer_more_menu"); labels(); back()
@@ -115,7 +115,7 @@ if t:
         if tapk("aspect_ratio"): shot("edit_crop_aspect"); labels(); back()
         b = find(k("straighten"))
         if b: x, y = mid(b); swipe(x, y + 160, x - 260, y + 160, 600); shot("edit_crop_straightened")
-        if tapk("more"): shot("edit_more_menu"); labels(); back()
+        if tapk("more", lowest=False): shot("edit_more_menu"); labels(); tap_xy(540, 1200)
         if tapk("tab_filters", wait=2): shot("edit_filters"); labels(); swipe(800, 1880, 300, 1880, 500); shot("edit_filters_swiped")
         if tapk("tab_adjust", wait=2): shot("edit_adjust"); labels(); swipe(540, 2000, 300, 2000, 500); shot("edit_adjust_dragged")
         if tapk("cancel"): shot("edit_cancel_prompt"); labels()
