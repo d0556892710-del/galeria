@@ -151,6 +151,10 @@ object Sym {
         f(circle(12f, 12f, 3f)); s(circle(12f, 12f, 6f), 1.6f); s(circle(12f, 12f, 9.5f), 1.6f); s("M3.5 3.5l17 17", 1.9f)
     }
     val crop = build("crop") { s("M6 2.5V18h15.5M2.5 6H18v15.5", 2f) }
+    /** The editor's Adjust tab: a dial with its needle. */
+    val dial = build("dial") { s(circle(12f, 12f, 8.6f), 1.9f); s("M12 12l4.2-4.2", 2.1f); f(circle(12f, 12f, 1.6f)) }
+    /** The editor's Filters tab: three overlapping circles. */
+    val filters = build("filters") { s(circle(12f, 8.6f, 5f), 1.7f); s(circle(8.6f, 14.6f, 5f), 1.7f); s(circle(15.4f, 14.6f, 5f), 1.7f) }
     val wand = build("wand") {
         s("M4 20L15 9", 2.2f); f("M17.5 2.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z")
         f("M20.5 10l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5z"); f("M10.5 2l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5z")

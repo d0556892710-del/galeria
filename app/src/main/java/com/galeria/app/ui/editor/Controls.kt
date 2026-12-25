@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -330,6 +331,29 @@ fun ModeTabs(backdrop: Backdrop, labels: List<String>, selected: Int, onSelect: 
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(l, style = Type.subheadSemibold.copy(fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold), color = if (on) Color.White else Color.White.copy(alpha = .62f))
+                }
+            }
+        }
+    }
+}
+
+/** iPhone's edit tabs: a glass capsule of symbols with their names; the chosen one is yellow, with a dot above. */
+@Composable
+fun EditTabs(backdrop: Backdrop, items: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    GlassSurface(backdrop, modifier.height(62.dp), RoundedCornerShape(31.dp)) {
+        Row(Modifier.fillMaxHeight().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            items.forEachIndexed { i, (icon, label) ->
+                val on = i == selected
+                androidx.compose.foundation.layout.Column(
+                    Modifier.fillMaxHeight().width(66.dp).pressable { onSelect(i) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                ) {
+                    Box(Modifier.size(4.dp).background(if (on) EditYellow else Color.Transparent, androidx.compose.foundation.shape.CircleShape))
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(2.dp))
+                    androidx.compose.material3.Icon(icon, null, Modifier.size(22.dp), tint = if (on) EditYellow else Color.White.copy(alpha = .85f))
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(3.dp))
+                    Text(label, style = Type.caption2.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium), color = if (on) Color.White else Color.White.copy(alpha = .7f), maxLines = 1)
                 }
             }
         }

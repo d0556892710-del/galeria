@@ -413,4 +413,7 @@
     <string name="no_trips_sub">טיולים יופיעו כאן לאחר שתמונות וסרטונים נוספים יתווספו לספריה.</string>
     <string name="size_kb">%1$s ק״ב</string>
     <string name="size_mb">%1$s מ״ב</string>
+    <string name="save_as_copy">שמירה בתור עותק</string>
+    <string name="undo_action">ביטול הפעולה</string>
+    <string name="redo_action">שחזור הפעולה האחרונה</string>
 </resources>

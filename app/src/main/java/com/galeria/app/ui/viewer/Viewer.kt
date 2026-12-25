@@ -285,6 +285,16 @@ fun Viewer(
     }
 
     fun openShift() = boxSize.height * .53f
+    /**
+     * How far the photo goes up for Info: a photo shorter than the space left stays centred in it
+     * (a landscape photo is seen whole); a taller one sits with its bottom on Info, as on iPhone.
+     */
+    fun photoLift(): Float {
+        val m = cur ?: return infoShift
+        if (infoShift <= 0f || boxSize == Size.Zero) return 0f
+        val shown = fitRect(m, boxSize).height * fillScale(m, boxSize, fillMode)
+        return max(infoShift / 2f, infoShift - (boxSize.height - shown.coerceAtMost(boxSize.height)) / 2f)
+    }
     fun maxShift() = boxSize.height * .8f
     fun infoProgress() = if (boxSize.height > 0f) (infoShift / openShift()).coerceIn(0f, 1f) else 0f
     fun animShift(to: Float, after: () -> Unit = {}) {
@@ -345,6 +355,11 @@ fun Viewer(
             override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
                 if (infoShift < openShift() - 1f) { infoEnd(available.y / 1000f); return available }
                 return androidx.compose.ui.unit.Velocity.Zero
+            }
+            override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                // A flick down at the top of the list closes Info.
+                if (available.y > 1200f) showInfo(false)
+                return available
             }
         }
     }
@@ -522,7 +537,7 @@ fun Viewer(
                 beyondViewportPageCount = 1,
                 pageSpacing = 12.dp,
                 userScrollEnabled = cur?.let { !zoomOf(it).zoomed } ?: true,
-                modifier = Modifier.fillMaxSize().graphicsLayer { translationY = -infoShift },
+                modifier = Modifier.fillMaxSize().graphicsLayer { translationY = -photoLift() },
             ) { page ->
                 val m = items.getOrNull(page) ?: return@HorizontalPager
                 val zs = zoomOf(m)

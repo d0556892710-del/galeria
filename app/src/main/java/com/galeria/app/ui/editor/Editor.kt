@@ -53,6 +53,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.flow.collectLatest
+import com.galeria.app.data.MetaClipboard
+import com.galeria.app.ui.components.onRootRect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -300,6 +306,19 @@ private fun EditorContent(vm: AppViewModel, m: Media, onClose: () -> Unit) {
     }
     val changed = params != initial
 
+    // Undo / redo, like iPhone: a step is kept once the values settle.
+    val undoStack = remember { androidx.compose.runtime.mutableStateListOf<EditParams>() }
+    val redoStack = remember { androidx.compose.runtime.mutableStateListOf<EditParams>() }
+    var committed by remember { mutableStateOf(params) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { params }.collectLatest { now ->
+            kotlinx.coroutines.delay(450)
+            if (now != committed) { undoStack.add(committed); redoStack.clear(); committed = now }
+        }
+    }
+    fun undo() { val prev = undoStack.removeLastOrNull() ?: return; redoStack.add(params); committed = prev; params = prev }
+    fun redo() { val next = redoStack.removeLastOrNull() ?: return; undoStack.add(params); committed = next; params = next }
+
     fun cancel() {
         if (saving) return
         if (changed) overlays.sheet(SheetSpec(null, listOf(SheetAction(ctx.getString(R.string.discard_changes), destructive = true) { onClose() })))
@@ -359,6 +378,24 @@ private fun EditorContent(vm: AppViewModel, m: Media, onClose: () -> Unit) {
         }
     }
 
+    /** "Save as Copy": the edit goes into a new photo; the original stays as it was. */
+    fun saveCopy() {
+        if (saving || !changed) return
+        saving = true
+        val pp = params
+        scope.launch {
+            refineJob?.join()
+            val bytes = runCatching { buildBytes(pp) }.getOrNull()
+            val name = m.displayName.substringBeforeLast('.') + "_copy.jpg"
+            val uri = if (bytes == null) null else withContext(Dispatchers.IO) {
+                repo.insertCopy({ ByteArrayInputStream(bytes) }, name, "image/jpeg", m.relativePath.ifBlank { "Pictures/" }, m.dateTaken, false)
+            }
+            saving = false
+            overlays.toast(ctx.getString(if (uri != null) R.string.saved_copy else R.string.edit_failed))
+            if (uri != null) { repo.refresh(200); onClose() }
+        }
+    }
+
     fun revert() {
         overlays.sheet(SheetSpec(null, listOf(SheetAction(ctx.getString(R.string.revert_to_original), destructive = true) {
             saving = true
@@ -386,7 +423,7 @@ private fun EditorContent(vm: AppViewModel, m: Media, onClose: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Column(Modifier.fillMaxSize()) {
-            Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(60.dp))
+            Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(112.dp))
             // ------------------------------ photo ------------------------------
             Box(
                 Modifier
@@ -520,7 +557,9 @@ private fun EditorContent(vm: AppViewModel, m: Media, onClose: () -> Unit) {
             }
             // ------------------------------ tabs ------------------------------
             Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(top = 4.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
-                ModeTabs(backdrop, tabLabels, tabs.indexOf(tab).coerceAtLeast(0), onSelect = { i ->
+                EditTabs(backdrop, tabs.zip(tabLabels).map { (t, l) ->
+                    (when (t) { EditTab.Portrait -> Sym.portrait; EditTab.Live -> Sym.live; EditTab.Adjust -> Sym.dial; EditTab.Filters -> Sym.filters; EditTab.Crop -> Sym.crop }) to l
+                }, tabs.indexOf(tab).coerceAtLeast(0), onSelect = { i ->
                     tab = tabs[i]; aspectOpen = false; markup = false; cleaning = false
                     if (tab == EditTab.Live) scrubUs = keyNow
                 })
@@ -528,32 +567,85 @@ private fun EditorContent(vm: AppViewModel, m: Media, onClose: () -> Unit) {
         }
 
         // ------------------------------ top bar ------------------------------
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 16.dp)
-                .height(60.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            GlassIconButton(backdrop, Sym.xmark, stringResource(R.string.cancel), { cancel() })
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                when (tab) {
-                    EditTab.Crop -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        GlassIconButton(backdrop, Sym.flip, stringResource(R.string.flip), {
-                            params = params.copy(flip = !params.flip, straighten = -params.straighten, horizontal = -params.horizontal, crop = flipCrop(params.crop))
-                        })
-                        GlassIconButton(backdrop, Sym.rotate, stringResource(R.string.rotate), {
-                            params = params.copy(rot = (params.rot + 1) % 4, crop = rotateCrop(params.crop), portraitAspect = !params.portraitAspect)
-                        })
-                        GlassIconButton(
-                            backdrop, Sym.aspect, stringResource(R.string.aspect_ratio), { aspectOpen = !aspectOpen },
-                            tint = if (aspectOpen || params.aspect != Aspect.Freeform) EditYellow.copy(alpha = .9f) else null,
-                            iconTint = if (aspectOpen || params.aspect != Aspect.Freeform) Color.Black else null,
-                        )
-                        if (params.geometryChanged) GlassTextButton(backdrop, stringResource(R.string.reset).uppercase(), { params = params.resetGeometry() }, color = EditYellow)
+        // iPhone: "Cancel" and a yellow "Done" on top; under them the tools of the tab, undo / redo and ….
+        var moreRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+        val tabTitle = tabLabels.getOrNull(tabs.indexOf(tab)).orEmpty()
+        fun moreMenu(): com.galeria.app.ui.components.MenuSpec {
+            val first = buildList {
+                add(com.galeria.app.ui.components.MenuItem(ctx.getString(R.string.copy_edits), Sym.docOnDoc, enabled = !params.isIdentity) {
+                    MetaClipboard.editsJson = params.toJson(); overlays.toast(ctx.getString(R.string.edits_copied))
+                })
+                add(com.galeria.app.ui.components.MenuItem(ctx.getString(R.string.paste_edits), Sym.docOnDoc, enabled = MetaClipboard.editsJson != null) {
+                    EditParams.fromJson(MetaClipboard.editsJson)?.let { c -> params = params.copy(values = c.values, filter = c.filter, filterAmount = c.filterAmount) }
+                })
+            }
+            val second = listOf(
+                com.galeria.app.ui.components.MenuItem(ctx.getString(R.string.save_as_copy), Sym.duplicate, enabled = changed && !saving) { saveCopy() },
+            )
+            val third = buildList {
+                add(com.galeria.app.ui.components.MenuItem(ctx.getString(R.string.markup), Sym.markup) { tab = if (tab == EditTab.Crop) EditTab.Adjust else tab; markup = true; cleaning = false })
+                add(com.galeria.app.ui.components.MenuItem(ctx.getString(R.string.clean_up), Sym.cleanup) { tab = if (tab == EditTab.Crop) EditTab.Adjust else tab; cleaning = true; markup = false })
+            }
+            val fourth = listOf(
+                com.galeria.app.ui.components.MenuItem(ctx.getString(R.string.undo_action), Sym.undo, enabled = undoStack.isNotEmpty()) { undo() },
+                com.galeria.app.ui.components.MenuItem(ctx.getString(R.string.redo_action), Sym.redo, enabled = redoStack.isNotEmpty()) { redo() },
+            )
+            val last = if (hadEdits) listOf(com.galeria.app.ui.components.MenuItem(ctx.getString(R.string.revert_to_original), destructive = true) { revert() }) else emptyList()
+            return com.galeria.app.ui.components.MenuSpec(null, listOf(first, second, third, fourth, last).filter { it.isNotEmpty() })
+        }
+        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (markup || cleaning) {
+                    GlassIconButton(backdrop, Sym.xmark, stringResource(R.string.close), { markup = false; cleaning = false })
+                    Spacer(Modifier.weight(1f))
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).background(p.blue).pressable { markup = false; cleaning = false },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Sym.checkmark, stringResource(R.string.done), Modifier.size(20.dp), tint = Color.White) }
+                } else {
+                    GlassTextButton(backdrop, stringResource(R.string.cancel), { cancel() })
+                    Spacer(Modifier.weight(1f))
+                    // Done: yellow once something changed.
+                    Box(
+                        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp))
+                            .background(if (changed) EditYellow else Color.White.copy(alpha = .14f))
+                            .pressable(enabled = changed && !saving) { save() }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(stringResource(R.string.done), style = Type.bodyMedium, color = if (changed) Color.Black else Color.White.copy(alpha = .4f)) }
+                }
+            }
+            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                when {
+                    markup || cleaning -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Text(stringResource(if (markup) R.string.markup else R.string.clean_up), style = Type.headline, color = Color.White)
                     }
-                    EditTab.Live -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    tab == EditTab.Crop -> {
+                        GlassSurface(backdrop, Modifier.height(44.dp), RoundedCornerShape(22.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BarIcon(Sym.rotate, stringResource(R.string.rotate)) {
+                                    params = params.copy(rot = (params.rot + 1) % 4, crop = rotateCrop(params.crop), portraitAspect = !params.portraitAspect)
+                                }
+                                BarIcon(Sym.flip, stringResource(R.string.flip)) {
+                                    params = params.copy(flip = !params.flip, straighten = -params.straighten, horizontal = -params.horizontal, crop = flipCrop(params.crop))
+                                }
+                            }
+                        }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            if (params.geometryChanged) Box(
+                                Modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(EditYellow)
+                                    .pressable { params = params.resetGeometry() }.padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { Text(stringResource(R.string.reset), style = Type.subheadSemibold, color = Color.Black) }
+                        }
+                        GlassSurface(backdrop, Modifier.height(44.dp), RoundedCornerShape(22.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BarIcon(Sym.aspect, stringResource(R.string.aspect_ratio), tint = if (aspectOpen || params.aspect != Aspect.Freeform) EditYellow else Color.White) { aspectOpen = !aspectOpen }
+                                BarIcon(Sym.ellipsis, stringResource(R.string.more), Modifier.onRootRect { moreRect = it }) { overlays.menu(moreRect, moreMenu()) }
+                            }
+                        }
+                    }
+                    tab == EditTab.Live -> {
                         GlassSurface(backdrop, Modifier.height(44.dp).pressable { params = params.copy(liveOff = !params.liveOff) }, RoundedCornerShape(22.dp)) {
                             Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 val on = !params.liveOff
@@ -562,27 +654,31 @@ private fun EditorContent(vm: AppViewModel, m: Media, onClose: () -> Unit) {
                                 Text(stringResource(if (on) R.string.live_label else R.string.live_off), style = Type.subheadSemibold.copy(letterSpacing = 1.sp), color = if (on) EditYellow else Color.White.copy(alpha = .7f))
                             }
                         }
+                        Spacer(Modifier.weight(1f))
                         GlassIconButton(
                             backdrop, if (params.muted) Sym.speakerSlash else Sym.speaker,
                             stringResource(if (params.muted) R.string.unmute else R.string.mute), { params = params.copy(muted = !params.muted) },
                         )
                     }
-                    else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (markup || cleaning) GlassTextButton(backdrop, stringResource(R.string.done), { markup = false; cleaning = false }, color = EditYellow)
-                        else {
-                            if (hadEdits) GlassTextButton(backdrop, stringResource(R.string.revert).uppercase(), { revert() }, color = p.red)
-                            GlassIconButton(backdrop, Sym.cleanup, stringResource(R.string.clean_up), { cleaning = true })
-                            GlassIconButton(backdrop, Sym.markup, stringResource(R.string.markup), { markup = true })
+                    else -> {
+                        GlassSurface(backdrop, Modifier.height(44.dp), RoundedCornerShape(22.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BarIcon(Sym.undo, stringResource(R.string.undo), enabled = undoStack.isNotEmpty()) { undo() }
+                                BarIcon(Sym.redo, stringResource(R.string.redo), enabled = redoStack.isNotEmpty()) { redo() }
+                            }
+                        }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            Text(tabTitle, style = Type.headline, color = Color.White.copy(alpha = .85f))
+                        }
+                        GlassSurface(backdrop, Modifier.height(44.dp), RoundedCornerShape(22.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BarIcon(Sym.markup, stringResource(R.string.markup)) { markup = true; cleaning = false }
+                                BarIcon(Sym.ellipsis, stringResource(R.string.more), Modifier.onRootRect { moreRect = it }) { overlays.menu(moreRect, moreMenu()) }
+                            }
                         }
                     }
                 }
             }
-            GlassIconButton(
-                backdrop, Sym.checkmark, stringResource(R.string.done), { save() },
-                enabled = changed && !saving,
-                tint = if (changed) EditYellow else null,
-                iconTint = if (changed) Color.Black else Color.White.copy(alpha = .4f),
-            )
         }
 
         if (saving) {
@@ -598,6 +694,16 @@ private fun EditorContent(vm: AppViewModel, m: Media, onClose: () -> Unit) {
             }
         }
     }
+}
+
+/** A button inside a top-bar capsule of the editor. */
+@Composable
+private fun BarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier, tint: Color = Color.White, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        modifier.size(48.dp, 44.dp).pressable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(21.dp), tint = if (enabled) tint else tint.copy(alpha = .35f)) }
 }
 
 /** The edited photo, fitted to the space. Only redraws when values change. */
