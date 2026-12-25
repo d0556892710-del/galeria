@@ -43,6 +43,8 @@ sealed class Page(val locked: Boolean = false) {
     data class Bucket(val id: Long, val name: String, val fromHidden: Boolean = false) : Page()
     data class UserAlbum(val id: Long, val name: String) : Page()
     data class Memory(val id: String, val title: String) : Page()
+    /** One day of "Recent Days" (Collections). */
+    data class Day(val epochDay: Long, val title: String) : Page()
     data object MemoriesList : Page()
     data object Favourites : Page()
     data object Videos : Page()
@@ -296,6 +298,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Page.Selfies -> lib.filter { it.isSelfie }
         Page.LongExposure -> lib.filter { effects[it.id] == LiveEffect.LongExposure }
         Page.RecentlyEdited -> lib.filter { it.id in s.edited }.sortedBy { it.dateModified }
+        is Page.Day -> lib.filter { java.time.Instant.ofEpochMilli(it.dateTaken).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay() == p.epochDay }
         Page.AllAlbums, Page.MediaTypesList, Page.UtilitiesList, Page.PinnedList -> emptyList()
         Page.Favourites -> lib.filter { it.isFavorite }
         Page.Videos -> lib.filter { it.isVideo }

@@ -55,11 +55,19 @@ data class AppSettings(
 /** The switches of the profile sheet, by name (stored as flag_<name>). */
 object Flags { const val AutoPlay = "auto_play"; const val Loop = "loop_videos"; const val Hdr = "full_hdr"; const val Ratings = "ratings"; const val Featured = "featured"; const val Holidays = "holidays" }
 
-val DefaultSections = listOf("pinned", "memories", "albums", "media", "utilities")
+/** Collections, in iPhone's order (People & Pets left out on purpose). */
+val DefaultSections = listOf("memories", "pinned", "albums", "featured", "recent", "trips", "media", "utilities")
 
-/** Known sections in the saved order; new ones (from an update) are added at the end. */
-fun normalizeSections(saved: List<String>): List<String> =
-    (saved.filter { it in DefaultSections } + DefaultSections).distinct()
+/** Known sections in the saved order; a new one (from an update) goes where iPhone has it. */
+fun normalizeSections(saved: List<String>): List<String> {
+    val out = saved.filter { it in DefaultSections }.distinct().toMutableList()
+    DefaultSections.forEachIndexed { i, id ->
+        if (id in out) return@forEachIndexed
+        val before = DefaultSections.take(i).lastOrNull { it in out }
+        out.add(if (before == null) 0 else out.indexOf(before) + 1, id)
+    }
+    return out
+}
 
 val DefaultPinned = listOf("fav", "saved", "videos", "shots")
 

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,7 +54,7 @@ import com.galeria.app.ui.theme.Type
 import java.util.Locale
 
 /** Words each item answers to: month names (English + Hebrew), year, album, kind, file name. */
-private fun words(m: Media, fmt: Fmt, e: com.galeria.app.data.SmartEntry?): List<String> {
+private fun words(m: Media, fmt: Fmt, e: com.galeria.app.data.SmartEntry?, kw: List<String> = emptyList()): List<String> {
     val key = fmt.monthKey(m.dateTaken)
     val month = key % 12 + 1
     val en = java.time.Month.of(month).getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH).lowercase()
@@ -68,6 +70,8 @@ private fun words(m: Media, fmt: Fmt, e: com.galeria.app.data.SmartEntry?): List
         if (m.isScreenshot) addAll(listOf("screenshot", "screenshots", "צילום", "מסך", "צילומי"))
         if (m.isFavorite) addAll(listOf("favourite", "favourites", "favorite", "favorites", "מועדף", "מועדפים"))
         if (m.isPanorama) addAll(listOf("panorama", "פנורמה"))
+        // Keywords added in Info.
+        kw.forEach { k -> val low = k.lowercase(); add(low); addAll(low.split(' ')) }
         // What the phone understood in the photo: things (English + Hebrew) and text.
         if (e != null) {
             for (l in e.labels) {
@@ -80,11 +84,14 @@ private fun words(m: Media, fmt: Fmt, e: com.galeria.app.data.SmartEntry?): List
     }
 }
 
-fun searchLibrary(lib: List<Media>, query: String, fmt: Fmt, smart: Map<Long, com.galeria.app.data.SmartEntry> = emptyMap()): List<Media> {
+fun searchLibrary(
+    lib: List<Media>, query: String, fmt: Fmt, smart: Map<Long, com.galeria.app.data.SmartEntry> = emptyMap(),
+    keywords: Map<Long, List<String>> = emptyMap(),
+): List<Media> {
     val toks = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (toks.isEmpty()) return emptyList()
     return lib.filter { m ->
-        val w = words(m, fmt, smart[m.id])
+        val w = words(m, fmt, smart[m.id], keywords[m.id].orEmpty())
         toks.all { t -> w.any { it.startsWith(t) } }
     }
 }
@@ -102,18 +109,22 @@ fun SearchScreen(
     onQuery: (String) -> Unit,
     onClearRecent: () -> Unit,
     onOpen: (List<Media>, Media, Rect?) -> Unit,
+    onOpenPage: (com.galeria.app.ui.root.Page) -> Unit = {},
     smart: Map<Long, com.galeria.app.data.SmartEntry> = emptyMap(),
     /** Search by meaning (photos that look like the words), best first. */
     semantic: (suspend (String, List<Media>) -> List<Media>)? = null,
 ) {
     val p = LocalPalette.current
     val fmt = rememberFmt()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val overlays = com.galeria.app.ui.components.LocalOverlays.current
+    val keywords = remember(query) { com.galeria.app.ui.viewer.Keywords.all(ctx) }
     // Worked out off the main thread (a big library has tens of thousands of photos): words, dates and
     // things first, then photos that match by meaning, best first.
     val found by androidx.compose.runtime.produceState<Pair<String, List<Media>>?>(null, library, query, fmt, smart) {
         if (query.isBlank()) { value = query to emptyList(); return@produceState }
         kotlinx.coroutines.delay(90)
-        val words = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { searchLibrary(library, query, fmt, smart) }
+        val words = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { searchLibrary(library, query, fmt, smart, keywords) }
         value = query to words
         // Meaning search once typing pauses (each look costs the words model a moment).
         kotlinx.coroutines.delay(260)
@@ -123,16 +134,52 @@ fun SearchScreen(
     val results = found?.second.orEmpty()
     val searched = found?.first == query
     val hebrew = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language.let { it == "iw" || it == "he" }
-    // The most common things found in your photos become suggestions, like iPhone.
-    val things = remember(smart, hebrew) {
-        smart.values.flatMap { it.labels }.groupingBy { it }.eachCount().entries
-            .filter { it.value >= 3 && it.key !in setOf("Screenshot", "Text", "Font", "Paper") }
-            .sortedByDescending { it.value }.take(10)
-            .map { e -> (if (hebrew) com.galeria.app.data.SmartIndex.HE[e.key] ?: e.key else e.key) }
+    // iPhone: "Some results may not appear ⓘ" while the phone is still looking through the photos.
+    val stillIndexing = remember(library.size, smart.size) { smart.size < library.count { !it.isVideo } * .98f }
+    val indexNote = stringResource(R.string.search_indexing_more)
+    val note: @Composable () -> Unit = {
+        if (stillIndexing) Row(
+            Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).pressable { overlays.toast(indexNote) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Sym.info, null, Modifier.size(16.dp), tint = p.blue)
+            Text(stringResource(R.string.search_indexing), style = Type.subhead, color = p.secondaryLabel, modifier = Modifier.padding(start = 6.dp))
+        }
     }
     if (query.isNotBlank()) {
-        if (results.isEmpty()) {
-            if (searched) EmptyState(stringResource(R.string.no_results), stringResource(R.string.no_results_sub))
+        val matchedAlbums = remember(albums, query) { albums.filter { a -> query.trim().lowercase().split(Regex("\\s+")).all { t -> a.name.lowercase().contains(t) } } }
+        var tab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+        val tabs: @Composable () -> Unit = {
+            Column {
+                note()
+                ResultTabs(
+                    listOf(stringResource(R.string.photos_tab, results.size), stringResource(R.string.collections_tab, matchedAlbums.size)),
+                    tab,
+                ) { tab = it }
+            }
+        }
+        if (tab == 1) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = topPadding, bottom = bottomPadding)) {
+                tabs()
+                if (matchedAlbums.isEmpty()) {
+                    if (searched) Text(stringResource(R.string.no_results), style = Type.title3, color = p.label, modifier = Modifier.fillMaxWidth().padding(top = 120.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                } else matchedAlbums.forEach { a ->
+                    Row(Modifier.fillMaxWidth().pressable { onOpenPage(a.page) }.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(p.placeholder)) {
+                            a.cover?.let { com.galeria.app.ui.components.ThumbImage(it, 200, Modifier.fillMaxSize()) }
+                        }
+                        Column(Modifier.padding(start = 14.dp)) {
+                            Text(a.name, style = Type.body, color = p.label)
+                            Text("${a.count}", style = Type.subhead, color = p.secondaryLabel)
+                        }
+                    }
+                }
+            }
+        } else if (results.isEmpty()) {
+            Column(Modifier.fillMaxSize().padding(top = topPadding)) {
+                tabs()
+                if (searched) Box(Modifier.weight(1f)) { EmptyState(stringResource(R.string.no_results), stringResource(R.string.no_results_sub)) }
+            }
         } else {
             PhotoGrid(
                 items = results,
@@ -147,47 +194,44 @@ fun SearchScreen(
                 onOpen = { m, r -> onOpen(results, m, r) },
                 onToggle = {},
                 header = {
-                    Text(
-                        plural(R.plurals.results, results.size), style = Type.subheadSemibold, color = p.secondaryLabel,
-                        modifier = Modifier.padding(start = 20.dp, bottom = 10.dp),
-                    )
+                    Column {
+                        tabs()
+                        Text(
+                            plural(R.plurals.results, results.size), style = Type.headline, color = p.label,
+                            modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 10.dp),
+                        )
+                    }
                 },
             )
         }
         return
     }
-    // Suggestions built from what is actually in the library.
-    val months = remember(library, fmt) {
-        library.groupBy { fmt.monthKey(it.dateTaken) }.entries.sortedByDescending { it.key }.take(4).map { it.key }
-    }
-    val years = remember(library, fmt) { library.map { fmt.yearOf(it.dateTaken) }.distinct().sortedDescending().take(3) }
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(top = topPadding, bottom = bottomPadding)
     ) {
+        note()
         if (viewed.isNotEmpty()) {
-            SectionTitle(stringResource(R.string.recently_viewed))
-            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(viewed.take(12), key = { it.id }) { m ->
-                    Box(
-                        Modifier
-                            .size(150.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(p.placeholder)
-                            .pressable { onOpen(viewed, m, null) }
-                    ) {
-                        com.galeria.app.ui.components.ThumbImage(m, 320, Modifier.fillMaxSize())
-                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.5f to Color.Transparent, 1f to Color.Black.copy(alpha = .5f))))
-                        Text(
-                            fmt.medium(m.dateTaken),
-                            style = Type.footnoteSemibold.copy(shadow = Shadow(Color.Black.copy(alpha = .4f), androidx.compose.ui.geometry.Offset(0f, 1f), 4f)),
-                            color = Color.White,
-                            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
-                        )
-                    }
-                }
+            // iPhone: "Recents", with Recently Viewed as a collection.
+            SectionTitle(stringResource(R.string.recents))
+            Box(
+                Modifier
+                    .padding(horizontal = 20.dp)
+                    .size(124.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(p.placeholder)
+                    .pressable { onOpenPage(com.galeria.app.ui.root.Page.RecentlyViewed) }
+            ) {
+                com.galeria.app.ui.components.ThumbImage(viewed.first(), 320, Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.45f to Color.Transparent, 1f to Color.Black.copy(alpha = .55f))))
+                Text(
+                    stringResource(R.string.recently_viewed),
+                    style = Type.subheadSemibold.copy(shadow = Shadow(Color.Black.copy(alpha = .4f), androidx.compose.ui.geometry.Offset(0f, 1f), 4f)),
+                    color = Color.White,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
+                )
             }
             Box(Modifier.height(26.dp))
         }
@@ -199,16 +243,26 @@ fun SearchScreen(
             Chips(recent.map { it to it }, onQuery)
             Box(Modifier.height(26.dp))
         }
-        SectionTitle(stringResource(R.string.suggestions))
-        val chips = buildList {
-            months.forEach { k -> add("${fmt.month(k % 12 + 1)} ${k / 12}" to "${fmt.month(k % 12 + 1)} ${k / 12}") }
-            years.forEach { add(it.toString() to it.toString()) }
-            things.forEach { add(it to it) }
-            albums.take(4).forEach { add(it.name to it.name) }
-            if (library.any { it.isVideo }) add(stringResource(R.string.videos) to stringResource(R.string.videos))
-            if (library.any { it.isFavorite }) add(stringResource(R.string.favourites) to stringResource(R.string.favourites))
+    }
+}
+
+/** iPhone's "Photos (2) | Collections (0)" switch over the results. */
+@Composable
+private fun ResultTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val p = LocalPalette.current
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(44.dp).background(p.fill, RoundedCornerShape(22.dp)).padding(3.dp)
+    ) {
+        val w = maxWidth / labels.size
+        val x by androidx.compose.animation.core.animateDpAsState(w * selected, androidx.compose.animation.core.spring(dampingRatio = .8f, stiffness = 500f), label = "seg")
+        Box(Modifier.offset(x = x).size(w, maxHeight).background(if (p.dark) Color(0xFF636366).copy(alpha = .55f) else Color.White, RoundedCornerShape(20.dp)))
+        Row(Modifier.fillMaxSize()) {
+            labels.forEachIndexed { i, l ->
+                Box(Modifier.weight(1f).fillMaxHeight().pressable { onSelect(i) }, contentAlignment = Alignment.Center) {
+                    Text(l, style = if (i == selected) Type.subheadSemibold else Type.subhead, color = p.label, maxLines = 1)
+                }
+            }
         }
-        Chips(chips, onQuery)
     }
 }
 

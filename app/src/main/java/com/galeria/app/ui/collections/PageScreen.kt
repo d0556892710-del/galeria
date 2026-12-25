@@ -288,6 +288,7 @@ fun pageTitle(page: Page): String = when (page) {
     Page.Selfies -> stringResource(R.string.mt_selfies)
     Page.LongExposure -> stringResource(R.string.mt_long)
     Page.RecentlyEdited -> stringResource(R.string.recently_edited)
+    is Page.Day -> page.title
 }
 
 @Composable

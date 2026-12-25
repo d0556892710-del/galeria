@@ -389,4 +389,19 @@
     <string name="collapse_all">Collapse All</string>
     <string name="rating">Rating</string>
     <string name="unrated">Unrated</string>
+    <string name="search_indexing">Some results may not appear</string>
+    <string name="search_indexing_more">Photos is still looking through your library. More results will appear when it is done.</string>
+    <string name="recents">Recents</string>
+    <string name="photos_tab">Photos (%1$d)</string>
+    <string name="collections_tab">Collections (%1$d)</string>
+    <string name="recent_days">Recent Days</string>
+    <string name="trips">Trips</string>
+    <string name="no_memories">No Memories Available</string>
+    <string name="no_memories_sub">Memories will appear here as more photos and videos are added to your library.</string>
+    <string name="no_featured">No Featured Photos Available</string>
+    <string name="no_featured_sub">Featured photos will appear here as more photos and videos are added to your library.</string>
+    <string name="no_recent_days">No Recent Days</string>
+    <string name="no_recent_days_sub">Photos and videos from the last few days appear here.</string>
+    <string name="no_trips">No Trips Available</string>
+    <string name="no_trips_sub">Trips will appear here after more photos and videos are added to your library.</string>
 </resources>

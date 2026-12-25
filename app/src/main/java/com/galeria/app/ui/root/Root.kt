@@ -454,6 +454,7 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
                             onQuery = { vm.query = it },
                             onClearRecent = { vm.clearSearches() },
                             onOpen = { list, m, r -> vm.addSearch(vm.query); vm.openViewer(list, list.indexOf(m), r, ViewerCtx.Search) },
+                            onOpenPage = { vm.push(it) },
                         )
                     }
                 }

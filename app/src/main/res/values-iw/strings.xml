@@ -396,4 +396,19 @@
     <string name="collapse_all">כיווץ הכל</string>
     <string name="rating">דירוג</string>
     <string name="unrated">ללא דירוג</string>
+    <string name="search_indexing">ייתכן שחלק מהתוצאות לא יופיעו</string>
+    <string name="search_indexing_more">הטלפון עדיין עובר על התמונות. תוצאות נוספות יופיעו כשיסיים.</string>
+    <string name="recents">אחרונים</string>
+    <string name="photos_tab">תמונות (%1$d)</string>
+    <string name="collections_tab">אוספים (%1$d)</string>
+    <string name="recent_days">הימים האחרונים</string>
+    <string name="trips">טיולים</string>
+    <string name="no_memories">אין זיכרונות זמינים</string>
+    <string name="no_memories_sub">זיכרונות יופיעו כאן כאשר תמונות וסרטונים נוספים יצורפו לספריה.</string>
+    <string name="no_featured">אין תמונות מובילות זמינות</string>
+    <string name="no_featured_sub">תמונות מובילות יופיעו כאן כאשר תמונות וסרטונים נוספים יצורפו לספריה.</string>
+    <string name="no_recent_days">אין ימים אחרונים</string>
+    <string name="no_recent_days_sub">תמונות וסרטונים מהימים האחרונים יופיעו כאן.</string>
+    <string name="no_trips">אין טיולים זמינים</string>
+    <string name="no_trips_sub">טיולים יופיעו כאן לאחר שתמונות וסרטונים נוספים יתווספו לספריה.</string>
 </resources>

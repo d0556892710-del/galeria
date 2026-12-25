@@ -19,12 +19,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,11 +106,49 @@ fun CollectionsScreen(
                         }
                     }
                 }
-                "memories" -> if (memories.isNotEmpty()) item(key = "memories") {
-                    Section("memories", stringResource(R.string.memories), collapsed, onToggle, onTitle = { onOpen(Page.MemoriesList) }) {
-                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(memories, key = { it.id }) { mem -> MemoryCard(mem) { onOpen(Page.Memory(mem.id, mem.title)) } }
+                // Like iPhone, Memories is always there, with "No Memories Available" until there are some.
+                "memories" -> item(key = "memories") {
+                    val shown = if (settings.featured) memories.filter { it.id != "featured" } else emptyList()
+                    Section("memories", stringResource(R.string.memories), collapsed, onToggle, onTitle = if (shown.isNotEmpty()) ({ onOpen(Page.MemoriesList) }) else null) {
+                        if (shown.isEmpty()) EmptyCard(Sym.playRectangle, stringResource(R.string.no_memories), stringResource(R.string.no_memories_sub))
+                        else LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(shown, key = { it.id }) { mem -> MemoryCard(mem) { onOpen(Page.Memory(mem.id, mem.title)) } }
                         }
+                    }
+                }
+                "featured" -> item(key = "featured") {
+                    val featured = if (settings.featured) memories.firstOrNull { it.id == "featured" } else null
+                    Section("featured", stringResource(R.string.featured_photos), collapsed, onToggle, onTitle = featured?.let { f -> { onOpen(Page.Memory(f.id, f.title)) } }) {
+                        if (featured == null) EmptyCard(Sym.sparkle, stringResource(R.string.no_featured), stringResource(R.string.no_featured_sub))
+                        else LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(featured.items.take(12), key = { it.id }) { m ->
+                                Box(Modifier.size(168.dp).clip(RoundedCornerShape(22.dp)).background(p.placeholder).pressable { onOpen(Page.Memory(featured.id, featured.title)) }) {
+                                    com.galeria.app.ui.components.ThumbImage(m, 360, Modifier.fillMaxSize())
+                                }
+                            }
+                        }
+                    }
+                }
+                "recent" -> item(key = "recent") {
+                    val fmt = com.galeria.app.ui.components.rememberFmt()
+                    val days = remember(library) { recentDays(library) }
+                    Section("recent", stringResource(R.string.recent_days), collapsed, onToggle) {
+                        if (days.isEmpty()) EmptyCard(Sym.clock, stringResource(R.string.no_recent_days), stringResource(R.string.no_recent_days_sub))
+                        else LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(days, key = { it.first }) { (day, cover) ->
+                                val title = when {
+                                    fmt.isToday(cover.dateTaken) -> stringResource(R.string.today)
+                                    fmt.isYesterday(cover.dateTaken) -> stringResource(R.string.yesterday)
+                                    else -> fmt.weekday(cover.dateTaken)
+                                }
+                                CoverCard(cover, title, Sym.photo) { onOpen(Page.Day(day, title)) }
+                            }
+                        }
+                    }
+                }
+                "trips" -> item(key = "trips") {
+                    Section("trips", stringResource(R.string.trips), collapsed, onToggle) {
+                        EmptyCard(Sym.map, stringResource(R.string.no_trips), stringResource(R.string.no_trips_sub))
                     }
                 }
                 "albums" -> if (albums.isNotEmpty()) item(key = "albums") {
@@ -145,6 +185,35 @@ fun CollectionsScreen(
             )
         }
     }
+}
+
+/** iPhone's empty collection: a grey card, its symbol in the corner, a title and a line at the bottom. */
+@Composable
+private fun EmptyCard(icon: ImageVector, title: String, sub: String) {
+    val p = LocalPalette.current
+    Box(
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().heightIn(min = 150.dp)
+            .background(if (p.dark) androidx.compose.ui.graphics.Color(0xFF1C1C1E) else androidx.compose.ui.graphics.Color(0xFFF2F2F7), RoundedCornerShape(24.dp))
+            .padding(16.dp)
+    ) {
+        Icon(icon, null, Modifier.align(Alignment.TopEnd).size(24.dp), tint = p.tertiaryLabel)
+        Column(Modifier.align(Alignment.BottomStart).padding(top = 48.dp)) {
+            Text(title, style = Type.subheadSemibold, color = p.label)
+            Text(sub, style = Type.footnote, color = p.secondaryLabel, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+/** The last days with photos (newest first, up to ten in the last two weeks), each with its cover. */
+private fun recentDays(lib: List<Media>): List<Pair<Long, Media>> {
+    val zone = java.time.ZoneId.systemDefault()
+    val today = java.time.LocalDate.now(zone).toEpochDay()
+    return lib.asSequence()
+        .map { java.time.Instant.ofEpochMilli(it.dateTaken).atZone(zone).toLocalDate().toEpochDay() to it }
+        .filter { today - it.first in 0..13 }
+        .groupBy({ it.first }, { it.second })
+        .entries.sortedByDescending { it.key }.take(10)
+        .map { (d, items) -> d to items.maxBy { it.dateTaken } }
 }
 
 @Composable
@@ -224,26 +293,29 @@ private fun CoverCard(
 @Composable
 private fun Tiles(tiles: List<Triple<ImageVector, String, Page>>, locked: Set<Page>, onOpen: (Page) -> Unit) {
     val p = LocalPalette.current
-    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        tiles.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { (icon, title, page) ->
-                    Row(
-                        Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                            .background(p.fill.copy(alpha = p.fill.alpha * .75f), RoundedCornerShape(13.dp))
-                            .pressable { onOpen(page) }
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(icon, null, Modifier.size(20.dp), tint = p.label.copy(alpha = .8f))
-                        Text(title, style = Type.subhead.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = p.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (page in locked) Icon(Sym.lock, null, Modifier.size(13.dp), tint = p.secondaryLabel)
+    // iOS 26: columns of three rows that scroll sideways, each column about 60% of the screen.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val colW = maxWidth * .62f
+        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(tiles.chunked(3)) { col ->
+                Column(Modifier.width(colW), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    col.forEach { (icon, title, page) ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .background(p.fill.copy(alpha = p.fill.alpha * .75f), RoundedCornerShape(13.dp))
+                                .pressable { onOpen(page) }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(icon, null, Modifier.size(20.dp), tint = p.label.copy(alpha = .8f))
+                            Text(title, style = Type.subhead.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = p.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            if (page in locked) Icon(Sym.lock, null, Modifier.size(13.dp), tint = p.secondaryLabel)
+                        }
                     }
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }

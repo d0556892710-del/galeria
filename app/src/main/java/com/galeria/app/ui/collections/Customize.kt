@@ -68,6 +68,9 @@ private fun sectionTitle(id: String): Int = when (id) {
     "memories" -> R.string.memories
     "albums" -> R.string.albums
     "media" -> R.string.media_types
+    "featured" -> R.string.featured_photos
+    "recent" -> R.string.recent_days
+    "trips" -> R.string.trips
     else -> R.string.utilities
 }
 

@@ -102,18 +102,22 @@ fun Dock(
     BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         val w = maxWidth
         val gap = 10.dp
-        val tabsW = lerp(182.dp, 46.dp, shrink)
+        // Searching (as on iPhone): the tabs fold away, the field takes the width and ✕ sits at its end.
+        val tabsW = lerp(lerp(182.dp, 46.dp, compactP), 0.dp, searchP)
         val tabsH = lerp(58.dp, 46.dp, shrink)
         val circle = lerp(58.dp, 46.dp, shrink)
+        val gap1 = lerp(gap, 0.dp, searchP)
         val gap2 = lerp(gap, 0.dp, searchP)
-        val searchW = lerp(circle, w - tabsW - gap, searchP)
-        val accW = (w - tabsW - searchW - gap - gap2).coerceAtLeast(0.dp)
+        val gap3 = lerp(0.dp, gap, searchP)
+        val closeW = lerp(0.dp, 46.dp, searchP)
+        val searchW = lerp(circle, w - closeW - gap, searchP)
+        val accW = (w - tabsW - gap1 - searchW - gap2 - gap3 - closeW).coerceAtLeast(0.dp)
         Row(verticalAlignment = Alignment.CenterVertically) {
             // ---- tabs ----
             // The bar's glass is recorded so the lens can show it under the glass; the tabs and the
             // lens are drawn over it by the LensSelector (never inside the glass, or it would see itself).
             val barRec = remember { LayerRecorder() }
-            Box(Modifier.width(tabsW).height(tabsH)) {
+            if (tabsW > .5.dp) Box(Modifier.width(tabsW).height(tabsH)) {
                 GlassSurface(backdrop, Modifier.fillMaxSize().recordInto(barRec), RoundedCornerShape(50)) {
                     if (shrink > .01f) {
                         val label = stringResource(R.string.show_tab_bar)
@@ -138,7 +142,7 @@ fun Dock(
                     )
                 }
             }
-            Spacer(Modifier.width(gap))
+            Spacer(Modifier.width(gap1))
             // ---- Years / Months / All ----
             Box(Modifier.width(accW).height(46.dp)) {
                 val a = compactP * (1f - searchP)
@@ -169,6 +173,17 @@ fun Dock(
                     ) { Icon(Sym.search, null, Modifier.size(lerp(23.dp, 21.dp, shrink))) }
                 }
                 if (searchP > .01f) SearchField(query, onQuery, onSubmit, mode == DockMode.Search, Modifier.graphicsLayer { alpha = searchP })
+            }
+            // ---- ✕ (ends the search) ----
+            if (closeW > .5.dp) {
+                Spacer(Modifier.width(gap3))
+                val closeLabel = stringResource(R.string.close)
+                GlassSurface(backdrop, Modifier.width(closeW).height(46.dp).graphicsLayer { alpha = searchP }, RoundedCornerShape(50)) {
+                    Box(
+                        Modifier.fillMaxSize().pressable(role = Role.Button, onClick = onSearchClose).semantics { contentDescription = closeLabel },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Sym.xmark, null, Modifier.size(17.dp)) }
+                }
             }
         }
     }
