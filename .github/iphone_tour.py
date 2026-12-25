@@ -144,6 +144,8 @@ if tapk("tab_collections", lowest=True, wait=2):
     # profile sheet (as on the iPhone)
     if tapk("profile", "settings", wait=2):
         shot("profile_sheet"); labels()
+        if tapk("theme_light", wait=2.5): shot("profile_light")
+        tapk("theme_system", wait=2.5); shot("profile_automatic")
         for i in range(3): swipe(540, 1900, 540, 900, 500); shot(f"profile_scroll_{i}")
         back(2)
     # Recently Deleted / Hidden

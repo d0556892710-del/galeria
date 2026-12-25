@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
@@ -61,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import com.galeria.app.R
 import com.galeria.app.data.Flags
 import com.galeria.app.data.PhotoFill
+import com.galeria.app.data.ThemeMode
 import com.galeria.app.glass.Backdrop
 import com.galeria.app.ui.components.LocalOverlays
 import com.galeria.app.ui.components.Sym
@@ -170,6 +174,10 @@ fun ProfileSheet(vm: AppViewModel, backdrop: Backdrop, onClose: () -> Unit) {
                         modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp),
                     )
 
+                    // Appearance, as in iPhone's Settings › Display: Light / Dark and Automatic.
+                    Head(stringResource(R.string.appearance))
+                    Group(group) { AppearancePicker(s.theme) { vm.setTheme(it) } }
+
                     Head(stringResource(R.string.view_options))
                     Group(group) {
                         Switch(stringResource(R.string.auto_play_motion), s.autoPlay) { vm.setFlag(Flags.AutoPlay, it) }
@@ -273,6 +281,61 @@ private fun KeywordsPage(group: Color, onBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Two little phones (Light, Dark) with a round check under the one in use, then the Automatic switch. */
+@Composable
+private fun AppearancePicker(mode: ThemeMode, onChange: (ThemeMode) -> Unit) {
+    val p = LocalPalette.current
+    val sysDark = isSystemInDarkTheme()
+    val auto = mode == ThemeMode.System
+    val darkNow = if (auto) sysDark else mode == ThemeMode.Dark
+    Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 18.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        listOf(false, true).forEach { dark ->
+            val label = stringResource(if (dark) R.string.theme_dark else R.string.theme_light)
+            val on = darkNow == dark
+            Column(
+                Modifier.pressable(role = Role.RadioButton) { onChange(if (dark) ThemeMode.Dark else ThemeMode.Light) }
+                    .semantics { contentDescription = label; selected = on },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                PhonePreview(dark)
+                Text(label, style = Type.subhead, color = p.label, modifier = Modifier.padding(top = 10.dp))
+                Box(
+                    Modifier.padding(top = 8.dp).size(24.dp)
+                        .then(if (on) Modifier.background(p.blue, CircleShape) else Modifier.border(1.5.dp, p.tertiaryLabel, CircleShape)),
+                    contentAlignment = Alignment.Center,
+                ) { if (on) Icon(Sym.checkmark, null, Modifier.size(13.dp), tint = Color.White) }
+            }
+        }
+    }
+    Sep()
+    Switch(stringResource(R.string.theme_system), auto) { turnOn ->
+        // Turning Automatic off keeps the look the phone has right now.
+        onChange(if (turnOn) ThemeMode.System else if (sysDark) ThemeMode.Dark else ThemeMode.Light)
+    }
+}
+
+/** A tiny Photos screen: a grid of photos and the tab bar, in light or dark. */
+@Composable
+private fun PhonePreview(dark: Boolean) {
+    val bg = if (dark) Color.Black else Color.White
+    val tile = if (dark) listOf(Color(0xFF3A3A3C), Color(0xFF48484A), Color(0xFF2C2C2E)) else listOf(Color(0xFFD1D1D6), Color(0xFFE5E5EA), Color(0xFFC7C7CC))
+    val bar = if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+    Box(
+        Modifier.size(74.dp, 152.dp).clip(RoundedCornerShape(14.dp)).background(bg)
+            .border(1.dp, if (dark) Color(0xFF48484A) else Color(0xFFC7C7CC), RoundedCornerShape(14.dp))
+    ) {
+        Column(Modifier.fillMaxSize().padding(top = 22.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Box(Modifier.padding(start = 6.dp, bottom = 4.dp).size(30.dp, 6.dp).background(if (dark) Color.White else Color.Black, RoundedCornerShape(3.dp)))
+            repeat(5) { r ->
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    repeat(3) { c -> Box(Modifier.weight(1f).height(22.dp).background(tile[(r + c) % 3])) }
+                }
+            }
+        }
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp).size(46.dp, 12.dp).background(bar, RoundedCornerShape(6.dp)))
     }
 }
 
