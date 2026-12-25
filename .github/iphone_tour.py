@@ -79,6 +79,7 @@ def launch():
 
 adb("logcat", "-c")
 sh("cmd uimode night yes")
+launch()
 sh(f"cmd locale set-app-locales {PKG} --user 0 --locales he")
 launch()
 
@@ -91,10 +92,13 @@ t = first_thumb()
 if t:
     tap_xy(*t, wait=0.25); shot("viewer_opening", wait=0); shot("viewer", wait=1.6); labels()
     tap_xy(540, 1200, wait=1.0); shot("viewer_chrome_hidden"); tap_xy(540, 1200, wait=1.0)
-    # Info: swipe up
-    swipe(540, 1700, 540, 700, 450); shot("info"); labels()
-    swipe(540, 1900, 540, 1000, 450); shot("info_scrolled")
-    swipe(540, 700, 540, 1900, 450); swipe(540, 700, 540, 1900, 450); shot("info_closed")
+    # Info: swipe up (as on the iPhone); the ⓘ button if the swipe does nothing
+    swipe(540, 1700, 540, 900, 350); shot("info_swipe"); labels()
+    if not find(k("add_caption")):
+        tapk("info", lowest=True); shot("info"); labels()
+    swipe(540, 1900, 540, 1100, 450); shot("info_scrolled")
+    if not tapk("info", lowest=True): back()
+    shot("info_closed")
     # … menu
     if tapk("more"): shot("viewer_more_menu"); labels(); back()
     # heart
@@ -113,7 +117,7 @@ if t:
         if tapk("tab_adjust", wait=2): shot("edit_adjust"); labels(); swipe(540, 2000, 300, 2000, 500); shot("edit_adjust_dragged")
         if tapk("cancel"): shot("edit_cancel_prompt"); labels()
         if not tapk("discard_changes"): back()
-        time.sleep(1.5)
+        time.sleep(1.5); shot("edit_closed")
     back(2); shot("back_in_library")
 else:
     say("   no thumbnail found")
