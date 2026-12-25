@@ -1,0 +1,98 @@
+name: Photos glass compare
+
+# Fills the virtual phone with photo-like pictures and takes close shots of the glass (bottom bar, compact
+# bar, held lens, Collections) to compare with the iPhone recording. It does not publish anything.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/glass_shots.py'
+      - '.github/workflows/glass-compare.yml'
+  workflow_dispatch:
+
+jobs:
+  tour:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - name: Gradle wrapper jar
+        run: |
+          mkdir -p gradle/wrapper
+          curl -L "https://github.com/gradle/gradle/raw/v8.7.0/gradle/wrapper/gradle-wrapper.jar" -o gradle/wrapper/gradle-wrapper.jar
+          chmod +x gradlew
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: ${{ runner.os }}-gradle-
+      - name: Build for the virtual phone (x86_64)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p app/src/main/assets/models
+          gh release download ai-models -p clip_tokenizer.json -p auto_scenes.json -D app/src/main/assets/models --clobber || true
+          gh release download models-1 -p models.json -D app/src/main/assets/models --clobber
+          set -o pipefail
+          ./gradlew assembleRelease -Pabi=x86_64 --no-daemon -q 2>&1 | tee build.log
+          mkdir -p apk && cp app/build/outputs/apk/release/app-release.apk apk/app-release.apk
+      - name: Compile errors
+        if: failure()
+        run: |
+          grep -E '^e: |error:' -A3 build.log | head -120 || true
+      - name: Test media (36 photo-like pictures in greys, whites and a little green)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick libimage-exiftool-perl >/dev/null
+          pip3 install -q --break-system-packages pillow numpy 2>/dev/null || pip3 install -q pillow numpy || true
+          mkdir -p testphotos
+          for i in $(seq -w 1 36); do
+            case $((10#$i % 6)) in
+              0) c="plasma:seagreen-gray80";; 1) c="plasma:gray30-gray95";; 2) c="plasma:gray55-white";;
+              3) c="plasma:lightsteelblue-gray70";; 4) c="plasma:gray20-gray75";; *) c="plasma:gray60-gray90";;
+            esac
+            convert -size 900x1200 $c -blur 0x1.5 -attenuate 0.5 +noise Gaussian testphotos/IMG_$i.jpg
+            exiftool -q -overwrite_original -DateTimeOriginal="2026:12:25 11:$i:00" testphotos/IMG_$i.jpg
+          done
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Photos on a virtual phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          disk-size: 6G
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: |
+            adb wait-for-device; adb shell settings put global hide_error_dialogs 1 || true
+            timeout 300 adb install -r apk/app-release.apk
+            for p in READ_EXTERNAL_STORAGE ACCESS_MEDIA_LOCATION READ_MEDIA_IMAGES READ_MEDIA_VIDEO POST_NOTIFICATIONS; do adb shell pm grant com.galeria.app android.permission.$p || true; done
+            adb shell appops set com.galeria.app MANAGE_MEDIA allow || true
+            adb shell mkdir -p /sdcard/DCIM/Camera
+            for f in testphotos/*; do b=$(basename $f); adb push $f /sdcard/DCIM/Camera/$b >/dev/null; adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/DCIM/Camera/$b >/dev/null; done
+            sleep 6
+            timeout 1200 python3 .github/glass_shots.py || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: glass-shots
+          path: |
+            glass
+            glass.txt
+          retention-days: 14
+      - name: Results
+        if: always()
+        run: cat glass.txt 2>/dev/null || echo "no results"
