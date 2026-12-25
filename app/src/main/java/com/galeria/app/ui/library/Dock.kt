@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
@@ -99,17 +100,19 @@ fun Dock(
     val compactP by animateFloatAsState(if (mode == DockMode.Compact) 1f else 0f, spec, label = "compact")
     val searchP by animateFloatAsState(if (mode == DockMode.Search) 1f else 0f, spec, label = "search")
     val shrink = maxOf(compactP, searchP)
-    BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+    // Sizes measured on the iPhone recording (440 pt screen, scaled to the width of this one):
+    // full bar 65 tall, tabs 198 wide, side margins 22; compact 50 tall, margins 29.5, gaps 14.8.
+    BoxWithConstraints(modifier.fillMaxWidth().height(65.dp).padding(horizontal = lerp(22.dp, 29.5.dp, compactP * (1f - searchP))), contentAlignment = Alignment.Center) {
         val w = maxWidth
-        val gap = 10.dp
+        val gap = lerp(10.dp, 14.8.dp, compactP * (1f - searchP))
         // Searching (as on iPhone): the tabs fold away, the field takes the width and ✕ sits at its end.
-        val tabsW = lerp(lerp(182.dp, 46.dp, compactP), 0.dp, searchP)
-        val tabsH = lerp(58.dp, 46.dp, shrink)
-        val circle = lerp(58.dp, 46.dp, shrink)
+        val tabsW = lerp(lerp(198.dp, 50.dp, compactP), 0.dp, searchP)
+        val tabsH = lerp(65.dp, 50.dp, shrink)
+        val circle = lerp(65.dp, 50.dp, shrink)
         val gap1 = lerp(gap, 0.dp, searchP)
         val gap2 = lerp(gap, 0.dp, searchP)
         val gap3 = lerp(0.dp, gap, searchP)
-        val closeW = lerp(0.dp, 46.dp, searchP)
+        val closeW = lerp(0.dp, 50.dp, searchP)
         val searchW = lerp(circle, w - closeW - gap, searchP)
         val accW = (w - tabsW - gap1 - searchW - gap2 - gap3 - closeW).coerceAtLeast(0.dp)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -144,7 +147,7 @@ fun Dock(
             }
             Spacer(Modifier.width(gap1))
             // ---- Years / Months / All ----
-            Box(Modifier.width(accW).height(46.dp)) {
+            Box(Modifier.width(accW).height(50.dp)) {
                 val a = compactP * (1f - searchP)
                 if (a > .01f && accW > 40.dp) {
                     val segRec = remember { LayerRecorder() }
@@ -170,7 +173,7 @@ fun Dock(
                             .pressable(role = Role.Button, onClick = onSearchOpen)
                             .semantics { contentDescription = label },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Sym.search, null, Modifier.size(lerp(23.dp, 21.dp, shrink))) }
+                    ) { Icon(Sym.search, null, Modifier.size(lerp(24.dp, 22.dp, shrink))) }
                 }
                 if (searchP > .01f) SearchField(query, onQuery, onSubmit, mode == DockMode.Search, Modifier.graphicsLayer { alpha = searchP })
             }
@@ -178,7 +181,7 @@ fun Dock(
             if (closeW > .5.dp) {
                 Spacer(Modifier.width(gap3))
                 val closeLabel = stringResource(R.string.close)
-                GlassSurface(backdrop, Modifier.width(closeW).height(46.dp).graphicsLayer { alpha = searchP }, RoundedCornerShape(50)) {
+                GlassSurface(backdrop, Modifier.width(closeW).height(50.dp).graphicsLayer { alpha = searchP }, RoundedCornerShape(50)) {
                     Box(
                         Modifier.fillMaxSize().pressable(role = Role.Button, onClick = onSearchClose).semantics { contentDescription = closeLabel },
                         contentAlignment = Alignment.Center,
@@ -213,7 +216,8 @@ fun LibraryTabsLens(
     val subscribe = remember(backdrop) { lensSubscribe(backdrop) }
     // Sizes in pixels, worked out here: the item is also drawn inside the lens's layer.
     val d = androidx.compose.ui.platform.LocalDensity.current
-    val boxW = with(d) { 27.dp.toPx() }
+    // Icon box and label as measured on the iPhone recording (icon ~29 × 24 dp, label ~11 dp).
+    val boxW = with(d) { 29.dp.toPx() }
     val boxH = with(d) { 24.dp.toPx() }
     val gap = with(d) { 1.dp.toPx() }
     LensSelector(
@@ -260,8 +264,10 @@ private fun ZoomSegments(zoom: Zoom, onZoom: (Zoom) -> Unit, backdrop: Backdrop?
         )
     }
     val measurer = rememberTextMeasurer()
-    val medium = remember(labels, measurer) { labels.map { measurer.measure(it, Type.subhead.copy(fontWeight = FontWeight.Medium)) } }
-    val semi = remember(labels, measurer) { labels.map { measurer.measure(it, Type.subheadSemibold) } }
+    // The words measure ~16.5 dp on the iPhone recording.
+    val segStyle = Type.subhead.copy(fontSize = 16.5.sp, lineHeight = 21.sp)
+    val medium = remember(labels, measurer) { labels.map { measurer.measure(it, segStyle.copy(fontWeight = FontWeight.Medium)) } }
+    val semi = remember(labels, measurer) { labels.map { measurer.measure(it, segStyle.copy(fontWeight = FontWeight.SemiBold)) } }
     // The selected word stays the label colour (only its weight changes), as on iPhone.
     val colors = lensColors(p.dark, p.label, p.label)
     val under = remember(backdrop, glass, p.background) { lensUnder(backdrop, glass, p.background) }
@@ -307,6 +313,24 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onSubmit: () -
                 keyboardActions = KeyboardActions(onSearch = { onSubmit(); keyboard?.hide() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
+        }
+        // iPhone: a microphone at the end of the empty field (speak the search).
+        if (query.isEmpty()) {
+            val speak = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+                r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { onQuery(it); onSubmit() }
+            }
+            val lang = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].toLanguageTag()
+            val micLabel = stringResource(R.string.dictate)
+            Box(
+                Modifier.size(34.dp).pressable {
+                    runCatching {
+                        speak.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, lang))
+                    }
+                }.semantics { contentDescription = micLabel },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Sym.mic, null, Modifier.size(20.dp), tint = p.secondaryLabel) }
         }
         if (query.isNotEmpty()) {
             val label = stringResource(R.string.clear_search)

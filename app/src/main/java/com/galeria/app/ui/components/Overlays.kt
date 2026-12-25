@@ -83,7 +83,19 @@ data class MenuItem(
     val onClick: () -> Unit = {},
 )
 
-data class MenuSpec(val title: String? = null, val groups: List<List<MenuItem>>)
+/**
+ * A menu. [palette]: iPhone's row of icon buttons at the top (Copy · Duplicate · Hide, or the two
+ * sort orders — a checked one is shown pressed). [headers]: small grey headings over groups ("Filter:").
+ */
+data class MenuSpec(
+    val title: String? = null,
+    val groups: List<List<MenuItem>>,
+    val palette: List<MenuItem> = emptyList(),
+    val headers: Map<Int, String> = emptyMap(),
+)
+
+/** A long press on a photo: the photo lifted out large with its menu under it (iPhone's context menu). */
+data class PeekSpec(val media: com.galeria.app.data.Media, val anchor: Rect, val menu: MenuSpec, val onOpen: () -> Unit)
 
 data class SheetAction(val title: String, val destructive: Boolean = false, val onClick: () -> Unit)
 data class SheetSpec(val message: String?, val actions: List<SheetAction>)
@@ -115,13 +127,17 @@ class Overlays {
     fun menu(anchor: Rect, spec: MenuSpec) {
         menus.clear(); menus.add(spec to anchor)
     }
+    var peek by mutableStateOf<PeekSpec?>(null)
+        internal set
+    fun peek(spec: PeekSpec) { menus.clear(); peek = spec }
+    fun closePeek() { peek = null; menus.clear() }
     fun closeMenus() = menus.clear()
     fun sheet(spec: SheetSpec) { sheet = spec }
     fun closeSheet() { sheet = null }
     fun toast(text: String) {
         toastText = text; toastId++
     }
-    val anyOpen: Boolean get() = menus.isNotEmpty() || sheet != null || prompt != null
+    val anyOpen: Boolean get() = menus.isNotEmpty() || sheet != null || prompt != null || peek != null
 }
 
 val LocalOverlays = staticCompositionLocalOf { Overlays() }
@@ -220,6 +236,9 @@ private fun OverlayHostContent(backdrop: Backdrop?, overlays: Overlays) {
     val screenW = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
     val screenH = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
 
+    // ---- long-press preview ----
+    overlays.peek?.let { pk -> PeekLayer(backdrop, pk, screenW, screenH, overlays) }
+
     // ---- menus ----
     if (overlays.menus.isNotEmpty()) {
         Box(
@@ -246,7 +265,7 @@ private fun OverlayHostContent(backdrop: Backdrop?, overlays: Overlays) {
                     val sub = item.submenu
                     if (sub != null) overlays.menus.add(sub() to rowRect)
                     else {
-                        overlays.closeMenus(); item.onClick()
+                        overlays.closeMenus(); overlays.peek = null; item.onClick()
                     }
                 },
             )
@@ -362,9 +381,110 @@ private fun MenuPanel(
                 }
                 MenuSeparator()
             }
-            spec.groups.forEachIndexed { gi, group ->
-                if (gi > 0) MenuSeparator()
-                group.forEach { item -> MenuRow(item, if (dimmed) ({ _ -> onBack() }) else ({ r -> onItem(item, r) }), p.red) }
+            MenuBody(spec, dimmed, onBack, onItem, p.red)
+        }
+    }
+}
+
+/** The palette row, group headings and rows of a menu. */
+@Composable
+private fun MenuBody(spec: MenuSpec, dimmed: Boolean, onBack: () -> Unit, onItem: (MenuItem, Rect) -> Unit, red: Color) {
+    if (spec.palette.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            spec.palette.forEach { item ->
+                var rect by remember { mutableStateOf(Rect.Zero) }
+                androidx.compose.foundation.layout.Column(
+                    Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(18.dp))
+                        .background(if (item.checked) LocalContentColor.current.copy(alpha = .12f) else Color.Transparent)
+                        .onRootRect { rect = it }
+                        .pressable(enabled = item.enabled) { if (dimmed) onBack() else onItem(item, rect) }
+                        .graphicsLayer { alpha = if (item.enabled) 1f else .32f },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    item.icon?.let { Icon(it, null, Modifier.size(20.dp)) }
+                    Text(item.title, style = Type.caption1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp))
+                }
+            }
+        }
+        if (spec.groups.isNotEmpty()) MenuSeparator()
+    }
+    val anyChecked = spec.groups.any { g -> g.any { it.checked } }
+    spec.groups.forEachIndexed { gi, group ->
+        if (gi > 0) MenuSeparator()
+        spec.headers[gi]?.let { h ->
+            Text(h, style = Type.footnote, color = LocalContentColor.current.copy(alpha = .5f), modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 2.dp))
+        }
+        group.forEach { item -> MenuRow(item, if (dimmed) ({ _ -> onBack() }) else ({ r -> onItem(item, r) }), red, checkColumn = anyChecked) }
+    }
+}
+
+/**
+ * iPhone's context menu: the photo is lifted out large (rounded, on its side of the screen) with the
+ * menu just under it; a tap on the photo opens it, a tap elsewhere puts it back.
+ */
+@Composable
+private fun PeekLayer(backdrop: Backdrop?, pk: PeekSpec, screenW: Float, screenH: Float, overlays: Overlays) {
+    val density = LocalDensity.current
+    val p = LocalPalette.current
+    val grow = remember(pk) { Animatable(0f) }
+    LaunchedEffect(pk) { grow.animateTo(1f, spring(dampingRatio = .78f, stiffness = 420f)) }
+    val m = pk.media
+    val aspect = if (m.displayWidth > 0 && m.displayHeight > 0) m.displayWidth.toFloat() / m.displayHeight else 1f
+    val maxW = screenW * .56f; val maxH = screenH * .46f
+    val w = if (maxW / aspect <= maxH) maxW else maxH * aspect
+    val h = w / aspect
+    val openRight = pk.anchor.center.x < screenW / 2f
+    val margin = with(density) { 18.dp.toPx() }
+    val top = with(density) { 56.dp.toPx() }
+    Box(
+        Modifier.fillMaxSize()
+            .graphicsLayer { alpha = grow.value.coerceIn(0f, 1f) }
+            .background(Color.Black.copy(alpha = .18f))
+            .clickable(remember { MutableInteractionSource() }, null) { overlays.closePeek() }
+    )
+    Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.AbsoluteAlignment.TopLeft) {
+        androidx.compose.foundation.layout.Column(
+            Modifier.layout { measurable, c ->
+                val pl = measurable.measure(c.copy(minWidth = 0, minHeight = 0))
+                val x = if (openRight) margin else c.maxWidth - pl.width - margin
+                val wantY = pk.anchor.top - (h - pk.anchor.height) / 2f
+                val y = wantY.coerceIn(top, (c.maxHeight - pl.height - margin * 2).coerceAtLeast(top))
+                layout(c.maxWidth, c.maxHeight) { pl.place(x.roundToInt(), y.roundToInt()) }
+            },
+            horizontalAlignment = if (openRight) androidx.compose.ui.AbsoluteAlignment.Left else androidx.compose.ui.AbsoluteAlignment.Right,
+        ) {
+            val wDp = with(density) { w.toDp() }; val hDp = with(density) { h.toDp() }
+            Box(
+                Modifier.size(wDp, hDp)
+                    .graphicsLayer {
+                        val s = .55f + .45f * grow.value
+                        scaleX = s; scaleY = s
+                        transformOrigin = TransformOrigin(if (openRight) 0f else 1f, .5f)
+                        shadowElevation = 30f; shape = RoundedCornerShape(30.dp); clip = true
+                    }
+                    .background(p.placeholder)
+                    .clickable(remember { MutableInteractionSource() }, null) { overlays.closePeek(); pk.onOpen() }
+            ) { ThumbImage(m, 720, Modifier.fillMaxSize()) }
+            Spacer(Modifier.height(12.dp))
+            GlassSurface(
+                backdrop = backdrop,
+                modifier = Modifier.width(MenuWidth + 8.dp).graphicsLayer {
+                    val s = .6f + .4f * grow.value
+                    scaleX = s; scaleY = s; alpha = grow.value.coerceIn(0f, 1f)
+                    transformOrigin = TransformOrigin(if (openRight) 0f else 1f, 0f)
+                },
+                shape = RoundedCornerShape(26.dp),
+                elevation = 26.dp,
+                contentAlignment = Alignment.TopStart,
+            ) {
+                androidx.compose.foundation.layout.Column(Modifier.padding(vertical = 7.dp)) {
+                    MenuBody(pk.menu, overlays.menus.isNotEmpty(), { overlays.menus.clear() }, { item, rect ->
+                        val sub = item.submenu
+                        if (sub != null) overlays.menus.add(sub() to rect)
+                        else { overlays.closePeek(); item.onClick() }
+                    }, p.red)
+                }
             }
         }
     }
@@ -382,7 +502,7 @@ private fun MenuSeparator() {
 }
 
 @Composable
-private fun MenuRow(item: MenuItem, onClick: (Rect) -> Unit, red: Color) {
+private fun MenuRow(item: MenuItem, onClick: (Rect) -> Unit, red: Color, checkColumn: Boolean = true) {
     var rect by remember { mutableStateOf(Rect.Zero) }
     val color = if (item.destructive) red else LocalContentColor.current
     Row(
@@ -396,7 +516,8 @@ private fun MenuRow(item: MenuItem, onClick: (Rect) -> Unit, red: Color) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-        Box(Modifier.size(17.dp)) { if (item.checked) Icon(Sym.checkmark, null, Modifier.size(17.dp), tint = color) }
+        // The check column only when something in the menu can be checked (as on iPhone).
+        if (checkColumn) Box(Modifier.size(17.dp)) { if (item.checked) Icon(Sym.checkmark, null, Modifier.size(17.dp), tint = color) }
         if (item.icon != null) Icon(item.icon, null, Modifier.size(21.dp), tint = color)
         Text(item.title, style = Type.body, color = color, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (item.submenu != null) Icon(Sym.chevronForward, null, Modifier.size(13.dp), tint = color.copy(alpha = .55f))

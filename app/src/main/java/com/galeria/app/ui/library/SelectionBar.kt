@@ -1,6 +1,7 @@
 package com.galeria.app.ui.library
 
 import androidx.compose.foundation.layout.Box
+import com.galeria.app.ui.components.pressable
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,23 +55,34 @@ fun SelectionBar(
     modifier: Modifier = Modifier,
     /** The iPhone "…" with Add to Album, Favourite, Date & Time, Location… */
     onMore: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    /** iPhone: the middle capsule ("Show Selected Photos (19)") opens the chosen items. */
+    onShow: (() -> Unit)? = null,
 ) {
     var moreRect by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val p = LocalPalette.current
     Row(
         modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+            // Same place and sizes as the compact bottom bar (measured on the iPhone): 50 dp circles,
+            // 29.5 dp from the sides, centred on the bar's line.
+            .padding(start = 29.5.dp, end = 29.5.dp, bottom = com.galeria.app.ui.root.dockBottomGap() + 7.5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        GlassIconButton(backdrop, Sym.share, stringResource(R.string.share), onShare, size = 50.dp, iconSize = 23.dp, enabled = chosen.isNotEmpty())
-        // iPhone: the count sits in its own glass capsule between Share and Delete.
-        Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-            com.galeria.app.ui.components.GlassSurface(backdrop, Modifier.height(50.dp), androidx.compose.foundation.shape.RoundedCornerShape(25.dp)) {
+        GlassIconButton(backdrop, Sym.share, stringResource(R.string.share), onShare, size = 50.dp, iconSize = 24.dp, enabled = chosen.isNotEmpty())
+        // iPhone: a glass capsule across the middle — "Select Items", then "Show Selected Photos (19)".
+        Box(Modifier.weight(1f).padding(horizontal = 14.8.dp), contentAlignment = Alignment.Center) {
+            val label = if (chosen.isEmpty() || onShow == null) selectionLabel(chosen) else stringResource(
+                when { chosen.all { !it.isVideo } -> R.string.show_selected_photos; chosen.all { it.isVideo } -> R.string.show_selected_videos; else -> R.string.show_selected_items },
+                chosen.size,
+            )
+            com.galeria.app.ui.components.GlassSurface(
+                backdrop,
+                Modifier.fillMaxWidth().height(50.dp).then(if (onShow != null && chosen.isNotEmpty()) Modifier.pressable(onClick = onShow) else Modifier),
+                androidx.compose.foundation.shape.RoundedCornerShape(25.dp),
+            ) {
                 Text(
-                    selectionLabel(chosen), style = Type.subheadSemibold, color = p.label, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 20.dp),
+                    label, style = Type.body, color = p.label, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 )
             }
         }
@@ -85,6 +97,6 @@ fun SelectionBar(
             GlassTextButton(backdrop, extraLabel, { if (chosen.isNotEmpty()) onExtra() })
             Spacer(Modifier.width(10.dp))
         }
-        GlassIconButton(backdrop, Sym.trash, stringResource(R.string.delete), onDelete, size = 50.dp, iconSize = 23.dp, enabled = chosen.isNotEmpty())
+        GlassIconButton(backdrop, Sym.trash, stringResource(R.string.delete), onDelete, size = 50.dp, iconSize = 24.dp, enabled = chosen.isNotEmpty())
     }
 }

@@ -218,26 +218,76 @@ class MoreActions(
 
     /** The "…" of a multi-selection. */
     fun selectionMenu(items: List<Media>, userAlbum: Long?, after: () -> Unit): MenuSpec {
+        // As on iPhone: Copy · Duplicate · Hide on top; Favourite, Play Slideshow, Revert to Original;
+        // Add to › (Album, New Album); Adjust Info › (Date & Time, Location).
         val allFav = items.isNotEmpty() && items.all { it.isFavorite }
+        val editable = items.all { it.id > 0 && it.hiddenFile == null }
+        val palette = listOf(
+            MenuItem(s(R.string.copy), Sym.docOnDoc, enabled = items.size == 1) { items.singleOrNull()?.let { bridge.copy(it); overlays.toast(s(R.string.copied)) }; after() },
+            MenuItem(s(R.string.duplicate), Sym.duplicate, enabled = editable) { items.forEach { actions.duplicate(it) }; after() },
+            MenuItem(s(R.string.hide), Sym.eyeSlash, enabled = editable) { actions.hide(items, after) },
+        )
+        val edited = items.filter { it.id in vm.settings.value.edited }
         val g1 = buildList {
-            add(MenuItem(s(R.string.add_to_album), Sym.photo) { addToAlbum(items, after) })
+            add(MenuItem(s(if (allFav) R.string.unfavourite else R.string.favourite), if (allFav) Sym.heartSlash else Sym.heart) {
+                actions.setFavourite(items, !allFav, after)
+            })
+            add(MenuItem(s(R.string.play_slideshow), Sym.play) {
+                vm.pendingSlideshow = true; vm.openViewer(items, 0, null, ViewerCtx.Library); after()
+            })
+            add(MenuItem(s(R.string.revert_original), Sym.revert, enabled = edited.size == 1) { edited.singleOrNull()?.let { revert(it) }; after() })
+        }
+        val g2 = buildList {
+            add(MenuItem(s(R.string.add_to), Sym.photo, submenu = {
+                MenuSpec(s(R.string.add_to), listOf(listOf(
+                    MenuItem(s(R.string.in_album), Sym.photo) { addToAlbum(items, after) },
+                    MenuItem(s(R.string.new_album), Sym.plus) { newAlbum(items.map { it.id }, after) },
+                )))
+            }))
             if (userAlbum != null) add(MenuItem(s(R.string.remove_from_album), Sym.minus, destructive = true) {
                 vm.removeFromAlbum(userAlbum, items.map { it.id }); after()
             })
+            add(MenuItem(s(R.string.change_info), Sym.info, submenu = {
+                MenuSpec(s(R.string.change_info), listOf(listOf(
+                    MenuItem(s(R.string.adjust_date), Sym.calendar) { adjustDate(items, after) },
+                    MenuItem(s(R.string.adjust_location), Sym.pin, submenu = { locationMenu(items, after) }),
+                )))
+            }))
         }
-        val g2 = buildList {
-            add(MenuItem(s(if (allFav) R.string.unfavourite else R.string.favourite), if (allFav) Sym.heart else Sym.heartFill) {
-                actions.setFavourite(items, !allFav, after)
-            })
-            add(MenuItem(s(R.string.duplicate), Sym.duplicate) { items.forEach { actions.duplicate(it) }; after() })
-            add(MenuItem(s(R.string.hide), Sym.eyeSlash) { actions.hide(items, after) })
-        }
-        val g3 = buildList {
-            items.singleOrNull()?.takeIf { canCopyEdits(it) }?.let { m -> add(MenuItem(s(R.string.copy_edits), Sym.sliders) { copyEdits(m) }) }
-            if (MetaClipboard.editsJson != null) add(MenuItem(s(R.string.paste_edits), Sym.sliders) { pasteEdits(items, after) })
-            add(MenuItem(s(R.string.adjust_date), Sym.clock) { adjustDate(items, after) })
-            add(MenuItem(s(R.string.adjust_location), Sym.map, submenu = { locationMenu(items, after) }))
-        }
-        return MenuSpec(groups = listOf(g1, g2, g3))
+        return MenuSpec(groups = listOf(g1, g2), palette = palette)
+    }
+
+    /** iPhone's context menu of one photo (a long press in a grid). */
+    fun contextMenu(m: Media): MenuSpec {
+        val editable = m.id > 0 && m.hiddenFile == null
+        return MenuSpec(
+            palette = listOf(
+                MenuItem(s(R.string.copy), Sym.docOnDoc) { bridge.copy(m); overlays.toast(s(R.string.copied)) },
+                MenuItem(s(R.string.duplicate), Sym.duplicate, enabled = editable) { actions.duplicate(m) },
+                MenuItem(s(R.string.hide), Sym.eyeSlash, enabled = editable) { actions.hide(listOf(m)) },
+            ),
+            groups = listOf(
+                listOf(
+                    MenuItem(s(R.string.share), Sym.share) { vm.shareItems = listOf(m) },
+                    if (m.isFavorite) MenuItem(s(R.string.unfavourite), Sym.heartSlash) { actions.setFavourite(listOf(m), false) }
+                    else MenuItem(s(R.string.favourite), Sym.heart) { actions.setFavourite(listOf(m), true) },
+                ),
+                listOf(
+                    MenuItem(s(R.string.add_to), Sym.photo, submenu = {
+                        MenuSpec(s(R.string.add_to), listOf(listOf(
+                            MenuItem(s(R.string.in_album), Sym.photo) { addToAlbum(listOf(m)) },
+                            MenuItem(s(R.string.new_album), Sym.plus) { newAlbum(listOf(m.id)) },
+                        )))
+                    }),
+                    MenuItem(s(R.string.change_info), Sym.info, enabled = editable, submenu = {
+                        MenuSpec(s(R.string.change_info), listOf(listOf(
+                            MenuItem(s(R.string.adjust_date), Sym.calendar) { adjustDate(listOf(m)) },
+                            MenuItem(s(R.string.adjust_location), Sym.pin, submenu = { locationMenu(listOf(m)) }),
+                        )))
+                    }),
+                ),
+                listOf(MenuItem(s(R.string.delete), Sym.trash, destructive = true) { actions.confirmDelete(listOf(m)) }),
+            ),
+        )
     }
 }

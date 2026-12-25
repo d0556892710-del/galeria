@@ -358,7 +358,9 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
                 vm.searching || vm.tab != Tab.Library -> null
                 vm.zoom == Zoom.All -> when {
                     items.isEmpty() -> if (loaded) itemsLabel else null
-                    (if (settings.newestFirst) !gridState.canScrollBackward else !gridState.canScrollForward) -> itemsLabel
+                    // iPhone: the count only when the whole library fits on the screen; otherwise the
+                    // date of the photos at the top, also at the newest end ("25 בדצמ׳ 2026").
+                    !gridState.canScrollBackward && !gridState.canScrollForward -> itemsLabel
                     else -> gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index < items.size && it.offset.y - gridState.layoutInfo.viewportStartOffset + it.size.height > topPx * .72f }
                         ?.let { fmt.medium(items[it.index].dateTaken) }
                 }
@@ -411,7 +413,12 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
                                     else vm.openViewer(items, items.indexOf(m), r, ViewerCtx.Library)
                                 },
                                 onToggle = { m -> vm.toggleSelect(m.id) },
-                                onLongPress = { m -> if (!vm.selecting) { vm.selecting = true; vm.selected = setOf(m.id) } },
+                                // iPhone: a long press lifts the photo out with its menu (selecting is the Select button).
+                                onLongPress = { m, r ->
+                                    if (!vm.selecting) overlays.peek(com.galeria.app.ui.components.PeekSpec(m, r ?: Rect(0f, 600f, 300f, 900f), more.contextMenu(m)) {
+                                        vm.openViewer(items, items.indexOf(m).coerceAtLeast(0), r, ViewerCtx.Library)
+                                    })
+                                },
                                 onPinch = { d, _ -> changeLevel(d) },
                                 header = if (vm.limitedAccess) ({ LimitedBanner { bridge.requestPermissions() } }) else null,
                             )
@@ -438,6 +445,7 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
                         onOpen = { vm.push(it) },
                         topPadding = topPad,
                         bottomPadding = bottomPad,
+                        onNewAlbum = { more.newAlbum() },
                     )
                     else -> {
                         val viewed = remember(lib, settings.viewed) { val m = lib.associateBy { it.id }; settings.viewed.distinct().mapNotNull { m[it] } }
@@ -489,7 +497,11 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
             vm.tab == Tab.Collections && picker == null -> TopBar(stringResource(R.string.tab_collections), null) {
                 // As on iPhone: Show All · Collapse All · Reorder; the profile opens the profile sheet.
                 GlassIconButton(backdrop, Sym.ellipsis, stringResource(R.string.more), {
-                    overlays.menu(moreRect, MenuSpec(groups = listOf(
+                    overlays.menu(moreRect, MenuSpec(palette = listOf(
+                        MenuItem(ctx.getString(R.string.layout_large), Sym.layoutLarge, checked = settings.collectionsLarge) { vm.setFlag(com.galeria.app.data.Flags.CollRows, false); vm.setFlag(com.galeria.app.data.Flags.CollLarge, true) },
+                        MenuItem(ctx.getString(R.string.layout_small), Sym.layoutSmall, checked = !settings.collectionsLarge && !settings.collectionsRows) { vm.setFlag(com.galeria.app.data.Flags.CollRows, false); vm.setFlag(com.galeria.app.data.Flags.CollLarge, false) },
+                        MenuItem(ctx.getString(R.string.layout_rows), Sym.layoutRows, checked = settings.collectionsRows) { vm.setFlag(com.galeria.app.data.Flags.CollLarge, false); vm.setFlag(com.galeria.app.data.Flags.CollRows, true) },
+                    ), groups = listOf(
                         listOf(
                             MenuItem(ctx.getString(R.string.show_all), Sym.chevronDown) { vm.collapsed = emptySet() },
                             MenuItem(ctx.getString(R.string.collapse_all), Sym.chevronForward) { vm.collapsed = settings.sections.toSet() },
@@ -506,23 +518,23 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
                 } else if (vm.selecting && vm.zoom == Zoom.All) {
                     // iPhone while selecting: [… | filter] and ✕ (the … holds the actions on the selection).
                     var selMoreRect by remember { mutableStateOf(Rect.Zero) }
-                    GlassSurface(backdrop, Modifier.height(44.dp), RoundedCornerShape(22.dp)) {
+                    GlassSurface(backdrop, Modifier.height(46.dp), RoundedCornerShape(23.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
-                                Modifier.size(48.dp, 44.dp).onRootRect { filterRect = it }
+                                Modifier.size(51.5.dp, 46.dp).onRootRect { filterRect = it }
                                     .pressable { overlays.menu(filterRect, filterMenu(vm, settings, ctx, ::changeLevel)) }
                                     .semantics { contentDescription = ctx.getString(R.string.filter) },
                                 contentAlignment = Alignment.Center,
                             ) { Icon(Sym.filter, null, Modifier.size(21.dp)) }
                             Box(
-                                Modifier.size(48.dp, 44.dp).onRootRect { selMoreRect = it }
+                                Modifier.size(51.5.dp, 46.dp).onRootRect { selMoreRect = it }
                                     .pressable(enabled = selectedItems.isNotEmpty()) { overlays.menu(selMoreRect, more.selectionMenu(selectedItems, null) { vm.endSelect() }) }
                                     .semantics { contentDescription = ctx.getString(R.string.more) },
                                 contentAlignment = Alignment.Center,
                             ) { Icon(Sym.ellipsis, null, Modifier.size(21.dp), tint = if (selectedItems.isNotEmpty()) LocalContentColor.current else LocalContentColor.current.copy(alpha = .35f)) }
                         }
                     }
-                    GlassIconButton(backdrop, Sym.xmark, stringResource(R.string.cancel), { vm.endSelect() })
+                    GlassIconButton(backdrop, Sym.xmark, stringResource(R.string.cancel), { vm.endSelect() }, size = 46.dp)
                 } else {
                     if (!vm.selecting && vm.zoom == Zoom.All) {
                         val active = vm.filter != LibFilter.All
@@ -579,9 +591,7 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
                 onZoom = { z -> zoomTo(z) },
                 onSearchOpen = { vm.endSelect(); vm.searching = true },
                 onSearchClose = { vm.searching = false },
-                modifier = Modifier
-                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                    .padding(bottom = 10.dp),
+                modifier = Modifier.padding(bottom = dockBottomGap()),
             )
         }
         AnimatedVisibility(
@@ -594,6 +604,7 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
                 backdrop, selectedItems,
                 onShare = { vm.shareItems = selectedItems },
                 onDelete = { actions.confirmDelete(selectedItems) { vm.endSelect() } },
+                onShow = { vm.openViewer(selectedItems, 0, null, ViewerCtx.Library) },
             )
         }
 
@@ -706,6 +717,8 @@ private fun filterName(f: LibFilter): String = stringResource(
         LibFilter.Photos -> R.string.f_photos
         LibFilter.Videos -> R.string.f_videos
         LibFilter.Screenshots -> R.string.f_screenshots
+        LibFilter.TakenByMe -> R.string.taken_by_me
+        LibFilter.NotInAlbum -> R.string.not_in_album
     }
 )
 
@@ -720,29 +733,32 @@ private fun filterEmpty(f: LibFilter): String = stringResource(
 
 private fun filterMenu(vm: AppViewModel, s: AppSettings, ctx: android.content.Context, changeLevel: (Int) -> Unit): MenuSpec {
     fun t(id: Int) = ctx.getString(id)
-    val filters = listOf(
-        Triple(LibFilter.Favourites, R.string.f_fav, Sym.heart),
-        Triple(LibFilter.Edited, R.string.f_edited, Sym.sliders),
+    // As on iPhone: the two sort orders on top; "Filter:" — All Items, Favourites, Edited, Taken by Me,
+    // Not in an Album, Media Type ›; then View Options › (Zoom In / Out, Aspect Ratio Grid, Show: Screenshots).
+    val mediaTypes = listOf(
         Triple(LibFilter.Photos, R.string.f_photos, Sym.photo),
         Triple(LibFilter.Videos, R.string.f_videos, Sym.video),
         Triple(LibFilter.Screenshots, R.string.f_screenshots, Sym.viewfinder),
     )
+    val inMedia = mediaTypes.any { it.first == vm.filter }
     return MenuSpec(
+        palette = listOf(
+            MenuItem(t(R.string.date_captured), Sym.camera, checked = s.sort == SortMode.Captured) { vm.setSort(SortMode.Captured) },
+            MenuItem(t(R.string.date_added), Sym.clock, checked = s.sort == SortMode.Added) { vm.setSort(SortMode.Added) },
+        ),
+        headers = mapOf(0 to t(R.string.filter_header)),
         groups = listOf(
             listOf(
-                MenuItem(t(R.string.sort_added), checked = s.sort == SortMode.Added) { vm.setSort(SortMode.Added) },
-                MenuItem(t(R.string.sort_captured), checked = s.sort == SortMode.Captured) { vm.setSort(SortMode.Captured) },
+                MenuItem(t(R.string.f_all), Sym.grid, checked = vm.filter == LibFilter.All) { vm.setLibFilter(LibFilter.All) },
+                MenuItem(t(R.string.f_fav), Sym.heart, checked = vm.filter == LibFilter.Favourites) { vm.setLibFilter(LibFilter.Favourites) },
+                MenuItem(t(R.string.f_edited), Sym.sliders, checked = vm.filter == LibFilter.Edited) { vm.setLibFilter(LibFilter.Edited) },
+                MenuItem(t(R.string.taken_by_me), Sym.personFrame, checked = vm.filter == LibFilter.TakenByMe) { vm.setLibFilter(LibFilter.TakenByMe) },
+                MenuItem(t(R.string.not_in_album), Sym.albumSlash, checked = vm.filter == LibFilter.NotInAlbum) { vm.setLibFilter(LibFilter.NotInAlbum) },
+                MenuItem(t(R.string.media_type), Sym.mediaTypes, checked = inMedia, submenu = {
+                    MenuSpec(t(R.string.media_type), listOf(mediaTypes.map { (f, id, icon) -> MenuItem(t(id), icon, checked = vm.filter == f) { vm.setLibFilter(f) } }))
+                }),
             ),
             listOf(
-                MenuItem(t(R.string.filter), submenu = {
-                    MenuSpec(
-                        t(R.string.filter),
-                        listOf(
-                            listOf(MenuItem(t(R.string.f_all), Sym.grid, checked = vm.filter == LibFilter.All) { vm.setLibFilter(LibFilter.All) }),
-                            filters.map { (f, id, icon) -> MenuItem(t(id), icon, checked = vm.filter == f) { vm.setLibFilter(f) } },
-                        ),
-                    )
-                }),
                 MenuItem(t(R.string.view_options), submenu = {
                     MenuSpec(
                         t(R.string.view_options),
@@ -750,9 +766,11 @@ private fun filterMenu(vm: AppViewModel, s: AppSettings, ctx: android.content.Co
                             listOf(
                                 MenuItem(t(R.string.zoom_in), Sym.zoomIn, enabled = s.gridLevel > 0) { changeLevel(-1) },
                                 MenuItem(t(R.string.zoom_out), Sym.zoomOut, enabled = s.gridLevel < GridLevels.lastIndex) { changeLevel(1) },
+                                MenuItem(t(R.string.aspect_grid), Sym.aspect, checked = s.aspectGrid) { vm.setGrid(s.gridLevel, !s.aspectGrid) },
                             ),
-                            listOf(MenuItem(t(R.string.aspect_grid), Sym.aspect, checked = s.aspectGrid) { vm.setGrid(s.gridLevel, !s.aspectGrid) }),
+                            listOf(MenuItem(t(R.string.f_screenshots), Sym.viewfinder, checked = s.showScreenshots) { vm.setFlag(com.galeria.app.data.Flags.Screenshots, !s.showScreenshots) }),
                         ),
+                        headers = mapOf(1 to t(R.string.show_header)),
                     )
                 }),
             ),
@@ -827,5 +845,22 @@ private fun PermissionScreen() {
             Spacer(Modifier.height(14.dp))
             Text(stringResource(R.string.perm_settings), style = Type.body, color = p.blue, modifier = Modifier.pressable { bridge.openAppSettings() }.padding(8.dp))
         }
+    }
+}
+
+/**
+ * Space under the bottom bar. iPhone puts the bar's bottom 22.5 pt above the screen's edge, over the
+ * home indicator; with gesture navigation the same is done here. With the 3-button bar or the
+ * keyboard up, it sits above them.
+ */
+@Composable
+internal fun dockBottomGap(): androidx.compose.ui.unit.Dp {
+    val d = LocalDensity.current
+    val nav = with(d) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val ime = with(d) { WindowInsets.ime.getBottom(this).toDp() }
+    return when {
+        ime > 0.dp -> ime + 8.dp
+        nav <= 34.dp -> 22.5.dp
+        else -> nav + 8.dp
     }
 }

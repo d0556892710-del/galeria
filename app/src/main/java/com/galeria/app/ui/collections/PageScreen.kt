@@ -129,7 +129,7 @@ fun PageScreen(vm: AppViewModel, page: Page, actions: Actions, handle: GridHandl
                         else vm.openViewer(items, items.indexOf(m), r, if (page == Page.Hidden) ViewerCtx.Hidden else ViewerCtx.Page)
                     },
                     onToggle = { m -> selected = if (m.id in selected) selected - m.id else selected + m.id },
-                    onLongPress = { m -> selecting = true; selected = selected + m.id },
+                    onLongPress = { m, _ -> selecting = true; selected = selected + m.id },
                     onSelectionChange = if (page == Page.Deleted || page == Page.Hidden) null else ({ ids -> selected = ids }),
                     daysLeft = if (page == Page.Deleted) ({ m -> daysLeft(m) }) else null,
                     header = {

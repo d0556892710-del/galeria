@@ -87,11 +87,21 @@ launch()
 shot("library"); labels()
 swipe(540, 900, 540, 1900, 300); shot("library_top")
 
+# ── Long press: the photo lifted out with its menu ──
+t0 = first_thumb()
+if t0:
+    sh(f"input swipe {t0[0]} {t0[1]} {t0[0]} {t0[1]} 900"); time.sleep(1.4); shot("peek_menu"); labels()
+    back(1.2)
+# ── Filter menu ──
+if tapk("filter"):
+    shot("filter_menu"); labels(); back(1.2)
+
 # ── Select (as on the iPhone) ──
 if tapk("select"):
     shot("select_mode"); labels()
     t0 = first_thumb()
     if t0: tap_xy(*t0, wait=1.0); shot("select_one")
+    if tapk("more"): shot("select_more_menu"); labels(); back(1.2)
     tapk("cancel")
 
 # ── Viewer ──

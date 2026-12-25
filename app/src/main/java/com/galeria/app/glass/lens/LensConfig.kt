@@ -37,7 +37,7 @@ class LensConfig {
     var enabled by mutableStateOf(true)
 
     /** The resting selection: true = clear glass (like iPhone over colour), false = a dark pill. */
-    var restClear by mutableStateOf(true)
+    var restClear by mutableStateOf(false)
 
     val zoom = LensKnob(
         "zoom", "הגדלה", "Magnification",
@@ -164,7 +164,7 @@ class LensConfig {
     fun reset() {
         knobs.forEach { it.value = it.def }
         enabled = true
-        restClear = true
+        restClear = false
         surfaceOn = true
     }
 
@@ -184,6 +184,7 @@ class LensConfig {
     }
 
     companion object {
-        const val VERSION = 1
+        // 2: iPhone values measured on the high-resolution recording (older saved values are dropped).
+        const val VERSION = 2
     }
 }

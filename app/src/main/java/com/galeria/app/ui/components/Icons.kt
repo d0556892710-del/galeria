@@ -151,6 +151,19 @@ object Sym {
         f(circle(12f, 12f, 3f)); s(circle(12f, 12f, 6f), 1.6f); s(circle(12f, 12f, 9.5f), 1.6f); s("M3.5 3.5l17 17", 1.9f)
     }
     val crop = build("crop") { s("M6 2.5V18h15.5M2.5 6H18v15.5", 2f) }
+    val mic = build("mic") { s("M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM6.5 11a5.5 5.5 0 0 0 11 0M12 16.5V20.5", 1.9f) }
+    // ---- icons of iPhone's menus (context menu, filter menu, Collections …) ----
+    val heartSlash = build("heartSlash") { s(HEART, 2f); s("M4 3.5L20 20.5", 2f) }
+    val calendar = build("calendar") { s("M4.5 6.5h15v13h-15zM4.5 10.5h15M8.5 4v4M15.5 4v4", 1.9f) }
+    val camera = build("camera") { s("M3.5 8.5h4l1.6-2.5h5.8l1.6 2.5h4v11h-17z", 1.9f); s(circle(12f, 13.5f, 3.4f), 1.9f) }
+    val personFrame = build("personFrame") { s("M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4", 1.9f); s(circle(12f, 10f, 2.6f), 1.8f); s("M7.8 17c.8-2 2.3-3 4.2-3s3.4 1 4.2 3", 1.8f) }
+    val albumSlash = build("albumSlash") { s("M5.5 8.5h13v11h-13zM7.5 5.5h9", 1.9f); s("M4 4l16 17", 1.9f) }
+    val mediaTypes = build("mediaTypes") { s("M3.5 6.5h10v9h-10z", 1.8f); s("M15.5 9.5l5-2.5v9l-5-2.5z", 1.8f); s("M8 19.5h10", 1.8f) }
+    val revert = build("revert") { s("M8 7.5H14.5a5 5 0 0 1 0 10H9", 1.9f); s("M10.8 4.4L7.6 7.5l3.2 3.1", 1.9f) }
+    val layoutLarge = build("layoutLarge") { f("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z") }
+    val layoutSmall = build("layoutSmall") { f("M3.5 3.5h4.5v4.5H3.5zM9.75 3.5h4.5v4.5h-4.5zM16 3.5h4.5v4.5H16zM3.5 9.75h4.5v4.5H3.5zM9.75 9.75h4.5v4.5h-4.5zM16 9.75h4.5v4.5H16zM3.5 16h4.5v4.5H3.5zM9.75 16h4.5v4.5h-4.5zM16 16h4.5v4.5H16z") }
+    val layoutRows = build("layoutRows") { f("M3.5 4.5h17v6h-17zM3.5 13.5h17v6h-17z") }
+
     /** The editor's Adjust tab: a dial with its needle. */
     val dial = build("dial") { s(circle(12f, 12f, 8.6f), 1.9f); s("M12 12l4.2-4.2", 2.1f); f(circle(12f, 12f, 1.6f)) }
     /** The editor's Filters tab: three overlapping circles. */

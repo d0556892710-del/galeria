@@ -86,7 +86,7 @@
     <string name="empty_viewed">Nothing Viewed Yet</string>
     <string name="empty_viewed_sub">Photos and videos you open appear here.</string>
     <string name="empty_album">No Photos or Videos</string>
-    <string name="search_hint">Months, Years, Albums…</string>
+    <string name="search_hint">Search Your Library…</string>
     <string name="recent_searches">Recent Searches</string>
     <string name="clear">Clear</string>
     <string name="suggestions">Suggestions</string>
@@ -414,4 +414,24 @@
     <string name="no_location_shared">No Location</string>
     <string name="options">Options</string>
     <string name="location">Location</string>
+    <string name="show_selected_photos">Show Selected Photos (%1$d)</string>
+    <string name="show_selected_videos">Show Selected Videos (%1$d)</string>
+    <string name="show_selected_items">Show Selected Items (%1$d)</string>
+    <string name="change_info">Adjust Info</string>
+    <string name="taken_by_me">Taken by Me</string>
+    <string name="not_in_album">Not in an Album</string>
+    <string name="media_type">Media Type</string>
+    <string name="filter_header">Filter:</string>
+    <string name="show_header">Show:</string>
+    <string name="date_captured">Date Captured</string>
+    <string name="date_added">Date Added</string>
+    <string name="play_slideshow">Play Slideshow</string>
+    <string name="revert_original">Revert to Original</string>
+    <string name="create">Create</string>
+    <string name="no_albums">No Albums Available</string>
+    <string name="no_albums_sub">Albums will appear here after they are added to your library.</string>
+    <string name="layout_large">Large</string>
+    <string name="layout_small">Small</string>
+    <string name="layout_rows">Rows</string>
+    <string name="dictate">Dictate</string>
 </resources>

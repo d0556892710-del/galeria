@@ -215,7 +215,7 @@ fun Viewer(
     var infoShift by remember { mutableFloatStateOf(0f) }
     var infoAnim by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val infoScroll = androidx.compose.foundation.rememberScrollState()
-    var slideshow by remember { mutableStateOf(false) }
+    var slideshow by remember { mutableStateOf(vm.pendingSlideshow.also { vm.pendingSlideshow = false }) }
     val zooms = remember(vs.key) { HashMap<Long, ZoomState>() }
     fun zoomOf(m: Media) = zooms.getOrPut(m.id) { ZoomState() }
     val dismiss = remember { Animatable(Offset.Zero, Offset.VectorConverter) }

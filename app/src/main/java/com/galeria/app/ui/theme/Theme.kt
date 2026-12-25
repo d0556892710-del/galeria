@@ -93,7 +93,9 @@ data class GlassLook(
 fun glassLook(mode: GlassMode, dark: Boolean, clarity: Float = .5f): GlassLook {
     val base = when {
         mode == GlassMode.Clear && !dark -> GlassLook(Color.White.copy(alpha = .30f), 4f, 1.85f, 1f, .95f, Color.Black, .10f)
-        mode == GlassMode.Clear && dark -> GlassLook(Color(0xFF1C1C1E).copy(alpha = .30f), 4f, 1.7f, 1f, .45f, Color.White, .30f)
+        // Measured on the iPhone recording: dark glass moves what is behind it a quarter of the way to
+        // mid grey (page 26 → 54, dark photo 82 → ~100, bright photo 160 → ~150), a thin rim.
+        mode == GlassMode.Clear && dark -> GlassLook(Color(0xFF808080).copy(alpha = .25f), 4f, 1.6f, 1f, .25f, Color.White, .30f)
         mode == GlassMode.Tinted && !dark -> GlassLook(Color(0xFFF7F7F9).copy(alpha = .78f), 14f, 1.6f, .55f, .9f, Color.Black, .12f)
         mode == GlassMode.Tinted -> GlassLook(Color(0xFF242426).copy(alpha = .80f), 14f, 1.5f, .55f, .35f, Color.White, .35f)
         // Frosted: milky, strongly blurred glass that keeps only the colours of what is behind.
@@ -134,7 +136,7 @@ object Type {
     val caption1 = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp)
     val caption1Semibold = caption1.copy(fontWeight = FontWeight.SemiBold)
     val caption2 = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 13.sp, letterSpacing = 0.006.em)
-    val tabLabel = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 0.01.em)
+    val tabLabel = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 13.sp, letterSpacing = 0.01.em)
 }
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }

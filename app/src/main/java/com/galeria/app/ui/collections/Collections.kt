@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,6 +77,7 @@ fun CollectionsScreen(
     onOpen: (Page) -> Unit,
     topPadding: Dp,
     bottomPadding: Dp,
+    onNewAlbum: () -> Unit = {},
 ) {
     val p = LocalPalette.current
     val memories by vm.memories.collectAsState()
@@ -92,14 +94,17 @@ fun CollectionsScreen(
             if (id in settings.sectionsHidden) continue
             when (id) {
                 "pinned" -> item(key = "pinned") {
-                    Section("pinned", stringResource(R.string.pinned), collapsed, onToggle, onTitle = { onOpen(Page.PinnedList) }) {
-                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Section("pinned", stringResource(R.string.pinned), collapsed, onToggle, onTitle = { onOpen(Page.PinnedList) },
+                        action = stringResource(R.string.edit) to { onOpen(Page.PinnedList) }) {
+                        val side = if (settings.collectionsLarge) 176.dp else 120.dp
+                        if (settings.collectionsRows) Tiles(pinned.map { Triple(it.icon, it.title, it.page) }, locked = emptySet(), onOpen = onOpen)
+                        else LazyRow(contentPadding = PaddingValues(horizontal = 17.dp), horizontalArrangement = Arrangement.spacedBy(8.5.dp)) {
                             items(pinned, key = { it.key }) { e ->
-                                CoverCard(e.cover, e.title, if (e.key == "fav") Sym.heartFill else e.icon) { onOpen(e.page) }
+                                CoverCard(e.cover, e.title, e.icon, badge = if (e.key == "fav") Sym.heartFill else null, side = side) { onOpen(e.page) }
                             }
                             item(key = "+") {
                                 Box(
-                                    Modifier.size(116.dp).clip(RoundedCornerShape(20.dp)).background(p.fill).pressable { onOpen(Page.PinnedList) },
+                                    Modifier.size(side).clip(RoundedCornerShape(16.dp)).background(p.fill).pressable { onOpen(Page.PinnedList) },
                                     contentAlignment = Alignment.Center,
                                 ) { Icon(Sym.plus, stringResource(R.string.add_to_pinned), Modifier.size(28.dp), tint = p.secondaryLabel) }
                             }
@@ -151,11 +156,15 @@ fun CollectionsScreen(
                         EmptyCard(Sym.map, stringResource(R.string.no_trips), stringResource(R.string.no_trips_sub))
                     }
                 }
-                "albums" -> if (albums.isNotEmpty()) item(key = "albums") {
-                    Section("albums", stringResource(R.string.albums), collapsed, onToggle, onTitle = { onOpen(Page.AllAlbums) }) {
-                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Like iPhone: always there, with "Create" and "No Albums Available" when there are none.
+                "albums" -> item(key = "albums") {
+                    Section("albums", stringResource(R.string.albums), collapsed, onToggle, onTitle = if (albums.isNotEmpty()) ({ onOpen(Page.AllAlbums) }) else null,
+                        action = stringResource(R.string.create) to onNewAlbum) {
+                        if (albums.isEmpty()) EmptyCard(Sym.folder, stringResource(R.string.no_albums), stringResource(R.string.no_albums_sub))
+                        else if (settings.collectionsRows) Tiles(albums.map { Triple(Sym.folder, it.name, it.page) }, locked = emptySet(), onOpen = onOpen)
+                        else LazyRow(contentPadding = PaddingValues(horizontal = 17.dp), horizontalArrangement = Arrangement.spacedBy(8.5.dp)) {
                             items(albums, key = { it.key }) { a ->
-                                CoverCard(a.cover, a.name, Sym.photo, count = a.count, onLongPress = { r -> onAlbumMenu(a, r) }) { onOpen(a.page) }
+                                CoverCard(a.cover, a.name, Sym.photo, count = a.count, onLongPress = { r -> onAlbumMenu(a, r) }, side = if (settings.collectionsLarge) 176.dp else 120.dp) { onOpen(a.page) }
                             }
                         }
                     }
@@ -192,14 +201,14 @@ fun CollectionsScreen(
 private fun EmptyCard(icon: ImageVector, title: String, sub: String) {
     val p = LocalPalette.current
     Box(
-        Modifier.padding(horizontal = 20.dp).fillMaxWidth().heightIn(min = 150.dp)
+        Modifier.padding(horizontal = 17.dp).fillMaxWidth().heightIn(min = 156.dp)
             .background(if (p.dark) androidx.compose.ui.graphics.Color(0xFF1C1C1E) else androidx.compose.ui.graphics.Color(0xFFF2F2F7), RoundedCornerShape(24.dp))
             .padding(16.dp)
     ) {
-        Icon(icon, null, Modifier.align(Alignment.TopEnd).size(24.dp), tint = p.tertiaryLabel)
-        Column(Modifier.align(Alignment.BottomStart).padding(top = 48.dp)) {
-            Text(title, style = Type.subheadSemibold, color = p.label)
-            Text(sub, style = Type.footnote, color = p.secondaryLabel, modifier = Modifier.padding(top = 2.dp))
+        Icon(icon, null, Modifier.align(Alignment.TopStart).size(26.dp), tint = p.secondaryLabel)
+        Column(Modifier.align(Alignment.BottomStart).padding(top = 52.dp)) {
+            Text(title, style = Type.headline, color = p.secondaryLabel)
+            Text(sub, style = Type.subhead, color = p.secondaryLabel, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }
@@ -217,7 +226,12 @@ private fun recentDays(lib: List<Media>): List<Pair<Long, Media>> {
 }
 
 @Composable
-private fun Section(id: String, title: String, collapsed: Set<String>, onToggle: (String) -> Unit, onTitle: (() -> Unit)? = null, content: @Composable () -> Unit) {
+private fun Section(
+    id: String, title: String, collapsed: Set<String>, onToggle: (String) -> Unit, onTitle: (() -> Unit)? = null,
+    /** iPhone's small pill beside the collapse button ("Edit" on Pinned, "Create" on Albums). */
+    action: Pair<String, () -> Unit>? = null,
+    content: @Composable () -> Unit,
+) {
     val p = LocalPalette.current
     val shut = id in collapsed
     val rot by animateFloatAsState(if (shut) -90f else 0f, spring(dampingRatio = .7f, stiffness = 500f), label = "rot")
@@ -236,10 +250,17 @@ private fun Section(id: String, title: String, collapsed: Set<String>, onToggle:
                 if (onTitle != null) Icon(Sym.chevronForward, null, Modifier.padding(start = 4.dp, top = 1.dp).size(14.dp), tint = p.secondaryLabel.copy(alpha = .7f))
                 }
             }
+            if (action != null && !shut) Text(
+                action.first, style = Type.subheadSemibold, color = p.blue,
+                modifier = Modifier.padding(end = 10.dp).height(26.dp).clip(RoundedCornerShape(13.dp))
+                    .background(if (p.dark) androidx.compose.ui.graphics.Color(0xFF1C1C1E) else androidx.compose.ui.graphics.Color(0xFFF2F2F7))
+                    .pressable(onClick = action.second).padding(horizontal = 14.dp).wrapContentHeight(Alignment.CenterVertically),
+            )
             val label = stringResource(if (shut) R.string.expand else R.string.collapse)
+            // 26 dp, as measured on the iPhone recording.
             Box(
                 Modifier
-                    .size(30.dp)
+                    .size(26.dp)
                     .background(p.fill, CircleShape)
                     .pressable(role = Role.Button) { onToggle(id) }
                     .semantics { contentDescription = label },
@@ -258,15 +279,20 @@ private val labelShadow = Shadow(Color.Black.copy(alpha = .35f), androidx.compos
 @Composable
 private fun CoverCard(
     cover: Media?, title: String, icon: ImageVector, count: Int? = null,
-    onLongPress: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null, onClick: () -> Unit,
+    onLongPress: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    /** A symbol in the top corner (the heart on Favourites). */
+    badge: ImageVector? = null,
+    side: androidx.compose.ui.unit.Dp = 120.dp,
+    onClick: () -> Unit,
 ) {
     val p = LocalPalette.current
     var rect by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     Box(
         Modifier
-            .size(116.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(p.fill)
+            .size(side)
+            .clip(RoundedCornerShape(16.dp))
+            // An empty collection is a plain grey tile, as on iPhone.
+            .background(Brush.verticalGradient(if (p.dark) listOf(Color(0xFF48484A), Color(0xFF2C2C2E)) else listOf(Color(0xFFE5E5EA), Color(0xFFD1D1D6))))
             .then(
                 if (onLongPress == null) Modifier.pressable(onClick = onClick)
                 else Modifier
@@ -278,12 +304,11 @@ private fun CoverCard(
         if (cover != null) {
             com.galeria.app.ui.components.ThumbImage(cover, 320, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.45f to Color.Transparent, 1f to Color.Black.copy(alpha = .5f))))
-        } else {
-            Icon(icon, null, Modifier.align(Alignment.Center).size(34.dp), tint = p.secondaryLabel)
         }
+        if (badge != null && cover != null) Icon(badge, null, Modifier.align(Alignment.TopStart).padding(10.dp).size(22.dp), tint = Color.White)
         Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 9.dp)) {
             Text(
-                title, style = Type.footnoteSemibold.copy(shadow = if (cover != null) labelShadow else null),
+                title, style = Type.subheadSemibold.copy(shadow = if (cover != null) labelShadow else null),
                 color = if (cover != null) Color.White else p.label, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             if (count != null) Text(count.toString(), style = Type.caption1.copy(shadow = labelShadow), color = Color.White.copy(alpha = .85f))

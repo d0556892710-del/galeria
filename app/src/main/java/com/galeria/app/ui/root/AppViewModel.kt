@@ -146,7 +146,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 LibFilter.Photos -> !m.isVideo
                 LibFilter.Videos -> m.isVideo
                 LibFilter.Screenshots -> m.isScreenshot
-            }
+                // Taken with this phone's camera; Not in an Album: only in the camera, screenshot or download folders.
+                LibFilter.TakenByMe -> m.relativePath.startsWith("DCIM/Camera", true) && !m.isScreenshot
+                LibFilter.NotInAlbum -> DefaultFolders.any { m.relativePath.startsWith(it, true) }
+            } && (s.showScreenshots || f == LibFilter.Screenshots || !m.isScreenshot)
         }
         val sorted = if (s.sort == SortMode.Added) list.sortedWith(compareBy<Media> { it.dateAdded }.thenBy { it.id }) else list
         (if (s.newestFirst) sorted.asReversed() else sorted).distinctBy { it.id }
@@ -224,6 +227,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var profileOpen by mutableStateOf(false)
     /** Items in the iPhone-style share sheet (null = closed). */
     var shareItems by mutableStateOf<List<Media>?>(null)
+    /** The next viewer opens straight into a slideshow ("Play Slideshow" in the selection's …). */
+    var pendingSlideshow = false
     fun setGrid(level: Int, aspect: Boolean) = viewModelScope.launch { store.setGrid(level, aspect) }
     fun setSort(s: SortMode) = viewModelScope.launch { store.setSort(s) }
     fun markAskedManage() = viewModelScope.launch { store.setAsked() }
@@ -336,3 +341,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 }
+
+/** Folders every phone has (camera, screenshots, downloads): what is only there is "Not in an Album". */
+private val DefaultFolders = listOf("DCIM/Camera", "DCIM/Screenshots", "Pictures/Screenshots", "Download", "DCIM/")

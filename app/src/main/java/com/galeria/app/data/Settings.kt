@@ -50,10 +50,15 @@ data class AppSettings(
     val ratings: Boolean = false,
     val featured: Boolean = true,
     val holidays: Boolean = true,
+    /** Filter menu › View Options › Show: Screenshots. */
+    val showScreenshots: Boolean = true,
+    /** Collections › … layout row: large tiles, small tiles (default), or rows. */
+    val collectionsLarge: Boolean = false,
+    val collectionsRows: Boolean = false,
 )
 
 /** The switches of the profile sheet, by name (stored as flag_<name>). */
-object Flags { const val AutoPlay = "auto_play"; const val Loop = "loop_videos"; const val Hdr = "full_hdr"; const val Ratings = "ratings"; const val Featured = "featured"; const val Holidays = "holidays" }
+object Flags { const val AutoPlay = "auto_play"; const val Loop = "loop_videos"; const val Hdr = "full_hdr"; const val Ratings = "ratings"; const val Featured = "featured"; const val Holidays = "holidays"; const val Screenshots = "show_screenshots"; const val CollLarge = "coll_large"; const val CollRows = "coll_rows" }
 
 /** Collections, in iPhone's order (People & Pets left out on purpose). */
 val DefaultSections = listOf("memories", "pinned", "albums", "featured", "recent", "trips", "media", "utilities")
@@ -126,6 +131,9 @@ class SettingsStore(private val context: Context) {
         ratings = this[flag(Flags.Ratings)] ?: false,
         featured = this[flag(Flags.Featured)] ?: true,
         holidays = this[flag(Flags.Holidays)] ?: true,
+        showScreenshots = this[flag(Flags.Screenshots)] ?: true,
+        collectionsLarge = this[flag(Flags.CollLarge)] ?: false,
+        collectionsRows = this[flag(Flags.CollRows)] ?: false,
     )
 
     private fun flag(name: String) = booleanPreferencesKey("flag_$name")

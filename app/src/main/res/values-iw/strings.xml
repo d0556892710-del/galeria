@@ -23,7 +23,7 @@
     <string name="f_screenshots">צילומי מסך</string>
     <string name="zoom_in">הגדלה</string>
     <string name="zoom_out">הקטנה</string>
-    <string name="aspect_grid">רשת לפי יחס התמונה</string>
+    <string name="aspect_grid">רשת יחס אורך/רוחב</string>
     <string name="no_fmt">אין %1$s</string>
     <string name="empty_fav">הקש על הלב בתמונה או בסרטון כדי להוסיף אותם לכאן.</string>
     <string name="empty_edited">תמונות וסרטונים שתערוך יופיעו כאן.</string>
@@ -86,7 +86,7 @@
     <string name="empty_viewed">עדיין לא נצפו פריטים</string>
     <string name="empty_viewed_sub">תמונות וסרטונים שתפתח יופיעו כאן.</string>
     <string name="empty_album">אין תמונות או סרטונים</string>
-    <string name="search_hint">חודשים, שנים, אלבומים…</string>
+    <string name="search_hint">חיפוש בספריה שלך…</string>
     <string name="recent_searches">חיפושים אחרונים</string>
     <string name="clear">ניקוי</string>
     <string name="suggestions">הצעות</string>
@@ -300,8 +300,8 @@
     <string name="rename_album">שינוי שם האלבום</string>
     <string name="delete_album">מחיקת האלבום</string>
     <string name="delete_album_msg">האלבום יימחק. התמונות שבו יישארו בספרייה.</string>
-    <string name="adjust_date">התאמת תאריך ושעה</string>
-    <string name="adjust_location">התאמת מיקום</string>
+    <string name="adjust_date">שינוי התאריך והשעה</string>
+    <string name="adjust_location">שינוי המיקום</string>
     <string name="copy_location">העתקת המיקום</string>
     <string name="paste_location">הדבקת המיקום</string>
     <string name="remove_location">הסרת המיקום</string>
@@ -421,4 +421,24 @@
     <string name="no_location_shared">ללא מיקום</string>
     <string name="options">אפשרויות</string>
     <string name="location">מיקום</string>
+    <string name="show_selected_photos">הצגת התמונות שנבחרו (%1$d)</string>
+    <string name="show_selected_videos">הצגת הסרטונים שנבחרו (%1$d)</string>
+    <string name="show_selected_items">הצגת הפריטים שנבחרו (%1$d)</string>
+    <string name="change_info">שינוי המידע</string>
+    <string name="taken_by_me">צילמתי בעצמי</string>
+    <string name="not_in_album">לא באלבום</string>
+    <string name="media_type">סוג מדיה</string>
+    <string name="filter_header">סינון:</string>
+    <string name="show_header">הצגה:</string>
+    <string name="date_captured">תאריך הצילום</string>
+    <string name="date_added">תאריך ההוספה</string>
+    <string name="play_slideshow">הפעלת מצגת</string>
+    <string name="revert_original">חזרה לגירסה המקורית</string>
+    <string name="create">יצירה</string>
+    <string name="no_albums">אין אלבומים זמינים</string>
+    <string name="no_albums_sub">אלבומים יופיעו כאן לאחר שהם יתווספו לספריה.</string>
+    <string name="layout_large">גדול</string>
+    <string name="layout_small">קטן</string>
+    <string name="layout_rows">שורות</string>
+    <string name="dictate">הכתבה</string>
 </resources>

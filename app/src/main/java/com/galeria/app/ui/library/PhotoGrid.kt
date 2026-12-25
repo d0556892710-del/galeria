@@ -118,7 +118,7 @@ fun PhotoGrid(
     hiddenId: Long?,
     onOpen: (Media, Rect?) -> Unit,
     onToggle: (Media) -> Unit,
-    onLongPress: ((Media) -> Unit)? = null,
+    onLongPress: ((Media, androidx.compose.ui.geometry.Rect?) -> Unit)? = null,
     onPinch: ((Int, Offset) -> Unit)? = null,
     daysLeft: ((Media) -> Int)? = null,
     footer: (@Composable () -> Unit)? = null,
@@ -349,7 +349,7 @@ fun PhotoGrid(
                         },
                         onLongPress = { pos ->
                             val m = hit(pos) ?: return@detectTapGestures
-                            longCb?.invoke(m)
+                            longCb?.invoke(m, handle.rectOf(m.id))
                         },
                     )
                 },
