@@ -136,15 +136,13 @@ fun CollectionsScreen(
                 }
             }
         }
-        // iOS: "Customize & Reorder" at the end of Collections.
+        // iOS 26: a blue "Reorder" link at the end of Collections.
         item(key = "customize") {
-            Box(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    stringResource(R.string.customize_reorder),
-                    style = Type.subheadSemibold, color = p.label,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(p.fill).pressable { vm.customizing = true }.padding(horizontal = 18.dp, vertical = 11.dp),
-                )
-            }
+            Text(
+                stringResource(R.string.customize_reorder),
+                style = Type.title3.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), color = p.blue,
+                modifier = Modifier.padding(start = 20.dp, top = 2.dp, bottom = 10.dp).pressable { vm.customizing = true },
+            )
         }
     }
 }

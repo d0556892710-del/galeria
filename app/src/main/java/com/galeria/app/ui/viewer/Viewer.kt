@@ -78,6 +78,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
@@ -210,6 +211,10 @@ fun Viewer(
     val cur = items.getOrNull(pager.currentPage.coerceAtMost(items.size - 1).coerceAtLeast(0))
     var chrome by remember { mutableStateOf(true) }
     var infoOpen by remember { mutableStateOf(false) }
+    // Info sits under the photo, like iPhone: the photo slides up by [infoShift] px to make room (0 = closed).
+    var infoShift by remember { mutableFloatStateOf(0f) }
+    var infoAnim by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val infoScroll = androidx.compose.foundation.rememberScrollState()
     var slideshow by remember { mutableStateOf(false) }
     val zooms = remember(vs.key) { HashMap<Long, ZoomState>() }
     fun zoomOf(m: Media) = zooms.getOrPut(m.id) { ZoomState() }
@@ -223,6 +228,15 @@ fun Viewer(
     val backdrop = rememberBackdrop()
     var moreRect by remember { mutableStateOf(Rect.Zero) }
     val video = rememberVideoController()
+    val viewSettings = vm.settings.collectAsState().value
+    androidx.compose.runtime.SideEffect { video.autoPlay = viewSettings.autoPlay; video.loop = viewSettings.loopVideos }
+    // "View Full HDR": HDR photos light up beyond the screen's normal white while the viewer is open (Android 14+).
+    val hostActivity = LocalContext.current.let { c -> generateSequence(c) { (it as? android.content.ContextWrapper)?.baseContext }.firstOrNull { it is android.app.Activity } as? android.app.Activity }
+    DisposableEffect(viewSettings.fullHdr, hostActivity) {
+        val w = hostActivity?.window
+        if (w != null && android.os.Build.VERSION.SDK_INT >= 34 && viewSettings.fullHdr) w.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_HDR
+        onDispose { if (w != null && android.os.Build.VERSION.SDK_INT >= 34) w.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT }
+    }
 
     DisposableEffect(backdrop) {
         backdrops.list.add(backdrop)
@@ -247,6 +261,7 @@ fun Viewer(
         if (closing) return
         closing = true
         infoOpen = false
+        infoAnim?.cancel(); infoShift = 0f
         val m = cur
         scope.launch {
             if (m == null || boxSize == Size.Zero) {
@@ -269,9 +284,67 @@ fun Viewer(
         }
     }
 
+    fun openShift() = boxSize.height * .53f
+    fun maxShift() = boxSize.height * .8f
+    fun infoProgress() = if (boxSize.height > 0f) (infoShift / openShift()).coerceIn(0f, 1f) else 0f
+    fun animShift(to: Float, after: () -> Unit = {}) {
+        infoAnim?.cancel()
+        infoAnim = scope.launch {
+            androidx.compose.animation.core.animate(infoShift, to, animationSpec = spring(dampingRatio = .88f, stiffness = 340f)) { v, _ -> infoShift = v }
+            after()
+        }
+    }
+    fun showInfo(open: Boolean) {
+        if (open) { infoOpen = true; animShift(openShift()) }
+        else { infoOpen = false; animShift(0f) { scope.launch { infoScroll.scrollTo(0) } } }
+    }
+    /** A drag on the photo while Info is open, or upwards from rest (finger up = negative). */
+    fun infoDrag(dy: Float) {
+        infoAnim?.cancel()
+        if (!infoOpen) { infoOpen = true; chrome = true }
+        infoShift = (infoShift - dy).coerceIn(0f, maxShift())
+    }
+    /** The finger lifts: Info opens or closes, or stays where it was left if pushed past open. */
+    fun infoEnd(vy: Float) {
+        val s = infoShift
+        when {
+            vy > .5f -> showInfo(false)
+            vy < -.5f -> if (s < openShift()) showInfo(true)
+            s < openShift() * .5f -> showInfo(false)
+            s < openShift() -> showInfo(true)
+        }
+    }
+    val infoNested = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                val dy = available.y
+                // Finger up: the photo goes up first, then the list scrolls.
+                if (dy < 0f && infoShift < maxShift()) {
+                    val take = max(dy, -(maxShift() - infoShift))
+                    infoAnim?.cancel(); infoShift -= take
+                    return Offset(0f, take)
+                }
+                return Offset.Zero
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                val dy = available.y
+                // At the top of the list, finger down: the photo comes back down (and Info closes).
+                if (dy > 0f && source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) {
+                    infoAnim?.cancel(); infoShift = (infoShift - dy).coerceAtLeast(0f)
+                    return Offset(0f, dy)
+                }
+                return Offset.Zero
+            }
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                if (infoShift < openShift() - 1f) { infoEnd(available.y / 1000f); return available }
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
+
     BackHandler(enabled = !closing) {
         when {
-            infoOpen -> infoOpen = false
+            infoOpen -> showInfo(false)
             cur != null && zoomOf(cur).zoomed -> scope.launch { zoomOf(cur).let { it.scale = 1f; it.offset = Offset.Zero } }
             else -> close()
         }
@@ -311,6 +384,16 @@ fun Viewer(
         }
     }
     LaunchedEffect(cur?.id) { liveTextOn = false }
+    // Where it was taken: the title of the top capsule and the map in Info.
+    val curLL by androidx.compose.runtime.produceState<DoubleArray?>(null, cur?.id, cur?.dateModified) {
+        value = null
+        val m = cur
+        if (m != null && !m.isVideo) value = withContext(Dispatchers.IO) { readExif(appCtx, m, bridge.hasLocationAccess())?.latLong }
+    }
+    val curPlace by androidx.compose.runtime.produceState<String?>(null, curLL) {
+        value = null
+        curLL?.let { value = com.galeria.app.data.Places.name(appCtx, it[0], it[1]) }
+    }
 
     // Spatial Scenes: once a photo settles, the depth model checks whether it has a clear subject
     // (each photo once); if so the hexagon appears, and a tap turns the photo into a 3D scene.
@@ -432,7 +515,7 @@ fun Viewer(
                 beyondViewportPageCount = 1,
                 pageSpacing = 12.dp,
                 userScrollEnabled = cur?.let { !zoomOf(it).zoomed } ?: true,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer { translationY = -infoShift },
             ) { page ->
                 val m = items.getOrNull(page) ?: return@HorizontalPager
                 val zs = zoomOf(m)
@@ -460,7 +543,10 @@ fun Viewer(
                     onCopyText = { t -> bridge.copyText(t); overlays.toast(appCtx.getString(R.string.copied)) },
                     boxSize = boxSize,
                     base = fillScale(m, boxSize, fillMode),
-                    onTap = { if (slideshow) slideshow = false else chrome = !chrome },
+                    onTap = { if (infoOpen) showInfo(false) else if (slideshow) slideshow = false else chrome = !chrome },
+                    infoMode = { infoOpen },
+                    onInfoDrag = { dy -> infoDrag(dy) },
+                    onInfoEnd = { vy -> infoEnd(vy) },
                     onDismissDrag = { d -> scope.launch { dismiss.snapTo(dismiss.value + d) } },
                     video = video,
                     onDismissEnd = { fling ->
@@ -485,6 +571,19 @@ fun Viewer(
             )
         }
 
+        // ---- Info: under the photo, moving up with it ----
+        val infoShown by remember { androidx.compose.runtime.derivedStateOf { infoOpen || infoShift > .5f } }
+        if (infoShown && cur != null && boxSize != Size.Zero) {
+            val panelH = with(density) { (boxSize.height * .8f).toDp() }
+            InfoPanel(
+                m = cur, actions = actions, more = more, latLong = curLL, place = curPlace,
+                scroll = infoScroll, bottomPad = navBottomV + 92.dp,
+                modifier = Modifier
+                    .height(panelH)
+                    .offset { IntOffset(0, (boxSize.height - infoShift).roundToInt()) }
+                    .nestedScroll(infoNested),
+            )
+        }
         // ---- scroll edge, like the Library: the photo blurs softly under the bars ----
         if (cur != null) {
             Box(
@@ -505,22 +604,29 @@ fun Viewer(
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(start = 16.dp, end = 16.dp, top = 4.dp)
-                .graphicsLayer { alpha = chromeAlphaState.value * dismissFade() }
+                .graphicsLayer { alpha = chromeAlphaState.value * dismissFade() * (1f - infoProgress()) }
         ) {
-            if (chromeShown) CompositionLocalProvider(LocalGlass provides viewerLook) {
+            if (chromeShown && !infoOpen) CompositionLocalProvider(LocalGlass provides viewerLook) {
                 GlassIconButton(backdrop, Sym.chevronBack, stringResource(R.string.back), { close() }, Modifier.align(Alignment.CenterStart))
                 val grouped = spatialOk || spatialId != null
                 GlassSurface(backdrop, Modifier.align(Alignment.Center).heightIn(min = 44.dp).widthIn(max = if (grouped) 200.dp else 240.dp), RoundedCornerShape(22.dp)) {
                     Column(Modifier.padding(horizontal = 18.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        val title = when {
-                            vs.ctx == ViewerCtx.External && cur.id < 0 -> cur.displayName
+                        val day = when {
                             fmt.isToday(cur.dateTaken) -> stringResource(R.string.today)
                             fmt.isYesterday(cur.dateTaken) -> stringResource(R.string.yesterday)
                             else -> fmt.long(cur.dateTaken)
                         }
+                        val external = vs.ctx == ViewerCtx.External && cur.id < 0
+                        // Like iPhone: the place as the title when it is known, the day and time under it.
+                        val place = curPlace
+                        val title = when { external -> cur.displayName; place != null -> place; else -> day }
                         Text(title, style = Type.subheadSemibold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (!(vs.ctx == ViewerCtx.External && cur.id < 0)) {
-                            Text(fmt.time(cur.dateTaken), style = Type.caption1.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = LocalContentColor.current.copy(alpha = .6f))
+                        if (!external) {
+                            Text(
+                                if (place != null) "$day ${fmt.time(cur.dateTaken)}" else fmt.time(cur.dateTaken),
+                                style = Type.caption1.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                                color = LocalContentColor.current.copy(alpha = .6f), maxLines = 1,
+                            )
                         }
                     }
                 }
@@ -543,7 +649,7 @@ fun Viewer(
         }
 
         // ---- Live Text ----
-        if (cur != null && !cur.isVideo && !textBoxes.isNullOrEmpty()) {
+        if (cur != null && !cur.isVideo && !textBoxes.isNullOrEmpty() && !infoOpen) {
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
@@ -590,11 +696,15 @@ fun Viewer(
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(bottom = 10.dp)
-                .graphicsLayer { alpha = chromeAlphaState.value * dismissFade(); translationY = if (infoOpen) 400f else 0f }
+                .graphicsLayer { alpha = chromeAlphaState.value * dismissFade() }
         ) {
             if (chromeShown) CompositionLocalProvider(LocalGlass provides viewerLook) {
-                if (cur.isVideo) VideoBar(backdrop, video)
-                else if (items.size > 1) Strip(items, pager.currentPage) { i -> scope.launch { pager.scrollToPage(i) } }
+                Box(Modifier.graphicsLayer { alpha = 1f - infoProgress() }) {
+                    if (!infoOpen) {
+                        if (cur.isVideo) VideoBar(backdrop, video)
+                        else if (items.size > 1) Strip(items, pager.currentPage) { i -> scope.launch { pager.scrollToPage(i) } }
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 Toolbar(
                     backdrop = backdrop,
@@ -602,8 +712,9 @@ fun Viewer(
                     ctx = vs.ctx,
                     onShare = { bridge.share(listOf(cur)) },
                     onFav = { actions.setFavourite(listOf(cur), !cur.isFavorite) },
-                    onInfo = { infoOpen = true },
-                    onEdit = { _ -> infoOpen = false; video.stop(); vm.editing = cur },
+                    infoOn = infoOpen,
+                    onInfo = { showInfo(!infoOpen) },
+                    onEdit = { _ -> showInfo(false); video.stop(); vm.editing = cur },
                     onDelete = {
                         when (vs.ctx) {
                             ViewerCtx.Hidden -> actions.confirmDeleteForever(listOf(cur))
@@ -614,16 +725,6 @@ fun Viewer(
             }
         }
 
-        // ---- info sheet ----
-        if (infoOpen) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { infoOpen = false })
-        AnimatedVisibility(
-            visible = infoOpen && cur != null,
-            enter = slideInVertically(spring(dampingRatio = .85f, stiffness = 380f)) { it } + fadeIn(),
-            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(220)),
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
-            cur?.let { InfoSheet(backdrop, it, actions) { infoOpen = false } }
-        }
     }
 }
 
@@ -694,6 +795,9 @@ private fun MediaPage(
     onTap: () -> Unit,
     onDismissDrag: (Offset) -> Unit,
     onDismissEnd: (Boolean) -> Unit,
+    infoMode: () -> Boolean = { false },
+    onInfoDrag: (Float) -> Unit = {},
+    onInfoEnd: (Float) -> Unit = {},
     video: VideoController,
 ) {
     val ctx = LocalContext.current
@@ -755,7 +859,7 @@ private fun MediaPage(
             .pointerInput(m.id) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
-                    var mode = 0 // 0 undecided, 1 zoom/pan, 2 dismiss, 3 let the pager have it
+                    var mode = 0 // 0 undecided, 1 zoom/pan, 2 dismiss, 3 let the pager have it, 4 Info (up / down)
                     var total = Offset.Zero
                     var lastTime = 0L
                     var vy = 0f
@@ -768,11 +872,16 @@ private fun MediaPage(
                         val c = ev.calculateCentroid(useCurrent = true)
                         if (mode == 0) {
                             total += pan
+                            val vertical = abs(total.y) > abs(total.x) * 1.25f
                             mode = when {
                                 down >= 2 -> 1
                                 zs.zoomed && total.getDistance() > slop -> 1
-                                !zs.zoomed && total.y > slop && abs(total.y) > abs(total.x) * 1.25f -> 2
+                                // With Info open, up and down move the photo and Info together.
+                                !zs.zoomed && infoMode() && abs(total.y) > slop && vertical -> 4
+                                !zs.zoomed && total.y > slop && vertical -> 2
                                 !zs.zoomed && abs(total.x) > slop -> 3
+                                // Swiping up shows Info, like iPhone.
+                                !zs.zoomed && total.y < -slop && vertical -> 4
                                 !zs.zoomed && total.y < -slop -> 3
                                 else -> 0
                             }
@@ -795,6 +904,13 @@ private fun MediaPage(
                                 lastTime = now
                                 ev.changes.forEach { it.consume() }
                             }
+                            4 -> {
+                                onInfoDrag(pan.y)
+                                val now = ev.changes.firstOrNull()?.uptimeMillis ?: 0L
+                                if (lastTime > 0 && now > lastTime) vy = pan.y / (now - lastTime)
+                                lastTime = now
+                                ev.changes.forEach { it.consume() }
+                            }
                         }
                     } while (ev.changes.any { it.pressed })
                     when (mode) {
@@ -808,6 +924,7 @@ private fun MediaPage(
                             }
                         }
                         2 -> onDismissEnd(vy > .6f)
+                        4 -> onInfoEnd(vy)
                     }
                 }
             }
@@ -854,6 +971,7 @@ private fun Toolbar(
     ctx: ViewerCtx,
     onShare: () -> Unit,
     onFav: () -> Unit,
+    infoOn: Boolean = false,
     onInfo: () -> Unit,
     onEdit: (String) -> Unit,
     onDelete: () -> Unit,
@@ -868,9 +986,9 @@ private fun Toolbar(
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (canEdit) {
                     val favLabel = stringResource(if (m.isFavorite) R.string.unfavourite else R.string.favourite)
-                    PillIcon(if (m.isFavorite) Sym.heartFill else Sym.heart, favLabel, if (m.isFavorite) p.red else null, onFav)
+                    PillIcon(if (m.isFavorite) Sym.heartFill else Sym.heart, favLabel, null, onFav)
                 }
-                PillIcon(Sym.info, stringResource(R.string.info), null, onInfo)
+                PillIcon(Sym.info, stringResource(R.string.info), null, onInfo, filled = infoOn)
                 if (canEdit) PillIcon(Sym.sliders, stringResource(R.string.edit), null) { onEdit(editMsg) }
             }
         }
@@ -907,7 +1025,7 @@ private fun TopPill(
 }
 
 @Composable
-private fun PillIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color?, onClick: () -> Unit) {
+private fun PillIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color?, onClick: () -> Unit, filled: Boolean = false) {
     val scale = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
     Box(
@@ -920,7 +1038,8 @@ private fun PillIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, Modifier.size(23.dp).graphicsLayer { scaleX = scale.value; scaleY = scale.value }, tint = tint ?: LocalContentColor.current)
+        if (filled) Box(Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }) { InfoFilled(22.dp, tint ?: LocalContentColor.current) }
+        else Icon(icon, null, Modifier.size(23.dp).graphicsLayer { scaleX = scale.value; scaleY = scale.value }, tint = tint ?: LocalContentColor.current)
     }
 }
 
@@ -970,134 +1089,12 @@ private fun Strip(items: List<Media>, current: Int, onSelect: (Int) -> Unit) {
     }
 }
 
-@Composable
-private fun InfoSheet(backdrop: com.galeria.app.glass.Backdrop, m: Media, actions: Actions, onClose: () -> Unit) {
-    val p = LocalPalette.current
-    val ctx = LocalContext.current
-    val bridge = LocalBridge.current
-    val fmt = rememberFmt()
-    var exif by remember(m.id) { mutableStateOf<ExifInfo?>(null) }
-    LaunchedEffect(m.id) {
-        exif = withContext(Dispatchers.IO) { readExif(ctx, m, bridge.hasLocationAccess()) }
-    }
-    val prefs = remember { actions.captions() }
-    var caption by remember(m.id) { mutableStateOf(prefs.getString(m.id.toString(), "") ?: "") }
-    GlassSurface(
-        backdrop,
-        Modifier
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(8.dp)
-            .fillMaxWidth()
-            .clickable(remember { MutableInteractionSource() }, null) {},
-        RoundedCornerShape(36.dp),
-        tint = if (p.dark) Color(0xFF1C1C1E).copy(alpha = .86f) else Color(0xFFF9F9FB).copy(alpha = .88f),
-        elevation = 28.dp,
-        contentAlignment = Alignment.TopStart,
-    ) {
-        Column(
-            Modifier
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .verticalScroll(rememberScrollState())
-        ) {
-            Box(
-                Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .size(36.dp, 5.dp)
-                    .background(p.tertiaryLabel, RoundedCornerShape(3.dp))
-                    .pressable(onClick = onClose)
-            )
-            Spacer(Modifier.height(12.dp))
-            if (m.id > 0) {
-                Box(
-                    Modifier.fillMaxWidth().heightIn(min = 44.dp).background(p.fill, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (caption.isEmpty()) Text(stringResource(R.string.add_caption), style = Type.body, color = p.secondaryLabel)
-                    BasicTextField(
-                        value = caption,
-                        onValueChange = { caption = it; prefs.edit().putString(m.id.toString(), it).apply() },
-                        textStyle = Type.body.copy(color = p.label),
-                        cursorBrush = SolidColor(p.blue),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-            InfoCard {
-                Text(
-                    "${fmt.weekday(m.dateTaken)} · ${fmt.medium(m.dateTaken)} · ${fmt.time(m.dateTaken)}",
-                    style = Type.subheadSemibold, color = p.label,
-                )
-                Text(m.displayName, style = Type.footnote, color = p.secondaryLabel, modifier = Modifier.padding(top = 3.dp))
-            }
-            InfoCard {
-                val e = exif
-                val device = listOfNotNull(e?.make, e?.model).joinToString(" ").trim()
-                val format = m.mime.substringAfter('/').uppercase().replace("JPEG", "JPEG").take(5)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(device.ifBlank { stringResource(if (m.isVideo) R.string.video else R.string.photo) }, style = Type.subheadSemibold, color = p.label, modifier = Modifier.weight(1f))
-                    if (format.isNotBlank()) Text(
-                        format, style = Type.caption2, color = p.secondaryLabel,
-                        modifier = Modifier.background(p.fill, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-                if (!e?.lens.isNullOrBlank()) Text(e!!.lens!!, style = Type.footnote, color = p.secondaryLabel, modifier = Modifier.padding(top = 3.dp))
-                val mp = if (m.displayWidth > 0) (m.displayWidth.toLong() * m.displayHeight / 1_000_000.0) else 0.0
-                val spec = buildList {
-                    if (mp >= 1) add("${mp.roundToInt()} MP")
-                    if (m.displayWidth > 0) add("${m.displayWidth} × ${m.displayHeight}")
-                    if (m.size > 0) add(fileSize(ctx, m.size))
-                    if (m.isVideo && m.duration > 0) add(duration(m.duration))
-                }.joinToString(" · ") { "\u2066$it\u2069" } // each piece kept whole in Hebrew too
-                if (spec.isNotBlank()) Text(spec, style = Type.footnote, color = p.secondaryLabel, modifier = Modifier.padding(top = 3.dp))
-                val shot = buildList {
-                    e?.iso?.let { add("ISO $it") }
-                    e?.focal?.let { add("${it.roundToInt()} mm") }
-                    e?.ev?.let { add(if (it == 0.0) "0 ev" else "%+.1f ev".format(it)) }
-                    e?.fNumber?.let { add("ƒ${"%.2f".format(it).trimEnd('0').trimEnd('.')}") }
-                    e?.exposure?.let { add(if (it >= 1) "${it.roundToInt()} s" else "1/${(1 / it).roundToInt()} s") }
-                }
-                if (shot.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        shot.forEach { Text(it, style = Type.footnote, color = p.secondaryLabel) }
-                    }
-                }
-            }
-            val ll = exif?.latLong
-            if (ll != null) InfoCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Sym.map, null, Modifier.size(20.dp), tint = p.secondaryLabel)
-                    Text("%.5f, %.5f".format(ll[0], ll[1]), style = Type.subhead, color = p.label, modifier = Modifier.padding(start = 10.dp).weight(1f))
-                    Text(
-                        stringResource(R.string.open_in_maps), style = Type.subheadSemibold, color = p.blue,
-                        modifier = Modifier.pressable { bridge.openMaps(ll[0], ll[1]) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun InfoCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    val p = LocalPalette.current
-    Column(
-        Modifier
-            .padding(bottom = 8.dp)
-            .fillMaxWidth()
-            .background(p.fill, RoundedCornerShape(16.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        content = content,
-    )
-}
-
-data class ExifInfo(
+internal data class ExifInfo(
     val make: String?, val model: String?, val lens: String?, val iso: Int?, val focal: Double?,
     val fNumber: Double?, val exposure: Double?, val ev: Double?, val latLong: DoubleArray?,
 )
 
-private fun readExif(ctx: android.content.Context, m: Media, location: Boolean): ExifInfo? {
+internal fun readExif(ctx: android.content.Context, m: Media, location: Boolean): ExifInfo? {
     if (m.isVideo) return null
     return runCatching {
         val uri = if (location && m.uri.scheme == "content" && m.uri.authority == MediaStore.AUTHORITY) MediaStore.setRequireOriginal(m.uri) else m.uri

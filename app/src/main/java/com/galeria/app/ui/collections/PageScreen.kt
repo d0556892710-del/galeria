@@ -292,8 +292,8 @@ fun pageTitle(page: Page): String = when (page) {
 
 @Composable
 private fun emptyText(page: Page): Pair<String, String?> = when (page) {
-    Page.Hidden -> stringResource(R.string.empty_hidden) to stringResource(R.string.empty_hidden_sub)
-    Page.Deleted -> stringResource(R.string.empty_deleted) to stringResource(R.string.empty_deleted_sub)
+    // As on iPhone: the same plain line for both.
+    Page.Hidden, Page.Deleted -> stringResource(R.string.empty_album) to null
     Page.Duplicates -> stringResource(R.string.empty_dupes) to stringResource(R.string.empty_dupes_sub)
     Page.RecentlyViewed -> stringResource(R.string.empty_viewed) to stringResource(R.string.empty_viewed_sub)
     Page.Favourites -> stringResource(R.string.no_fmt, stringResource(R.string.favourites)) to stringResource(R.string.empty_fav)

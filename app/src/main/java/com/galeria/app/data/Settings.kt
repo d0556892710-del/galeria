@@ -43,7 +43,17 @@ data class AppSettings(
     val sectionsHidden: Set<String> = emptySet(),
     /** The glass lens and the glass on every surface (LensConfig.encode); null = defaults. */
     val lens: String? = null,
+    /** The iPhone's profile sheet ("View Options", "Featured"…). */
+    val autoPlay: Boolean = true,
+    val loopVideos: Boolean = true,
+    val fullHdr: Boolean = true,
+    val ratings: Boolean = false,
+    val featured: Boolean = true,
+    val holidays: Boolean = true,
 )
+
+/** The switches of the profile sheet, by name (stored as flag_<name>). */
+object Flags { const val AutoPlay = "auto_play"; const val Loop = "loop_videos"; const val Hdr = "full_hdr"; const val Ratings = "ratings"; const val Featured = "featured"; const val Holidays = "holidays" }
 
 val DefaultSections = listOf("pinned", "memories", "albums", "media", "utilities")
 
@@ -102,7 +112,16 @@ class SettingsStore(private val context: Context) {
         sections = normalizeSections(this[K.sections]?.split(',')?.filter { it.isNotBlank() } ?: DefaultSections),
         sectionsHidden = (this[K.sectionsHidden] ?: emptySet()).filter { it in DefaultSections }.toSet(),
         lens = this[K.lens],
+        autoPlay = this[flag(Flags.AutoPlay)] ?: true,
+        loopVideos = this[flag(Flags.Loop)] ?: true,
+        fullHdr = this[flag(Flags.Hdr)] ?: true,
+        ratings = this[flag(Flags.Ratings)] ?: false,
+        featured = this[flag(Flags.Featured)] ?: true,
+        holidays = this[flag(Flags.Holidays)] ?: true,
     )
+
+    private fun flag(name: String) = booleanPreferencesKey("flag_$name")
+    suspend fun setFlag(name: String, v: Boolean) = context.store.edit { it[flag(name)] = v }
 
     suspend fun setTheme(v: ThemeMode) = context.store.edit { it[K.theme] = v.name }
     suspend fun setGlass(v: GlassMode) = context.store.edit { it[K.glass] = v.name }

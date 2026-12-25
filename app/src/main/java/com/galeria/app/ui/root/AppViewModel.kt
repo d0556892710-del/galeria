@@ -217,6 +217,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setPhotoFill(v: com.galeria.app.data.PhotoFill) = viewModelScope.launch { store.setPhotoFill(v) }
     fun setLock(v: Boolean) = viewModelScope.launch { store.setLock(v) }
     fun setShowHidden(v: Boolean) = viewModelScope.launch { store.setShowHidden(v) }
+    fun setFlag(name: String, v: Boolean) = viewModelScope.launch { store.setFlag(name, v) }
+    /** The iPhone's profile sheet (Collections › profile). */
+    var profileOpen by mutableStateOf(false)
     fun setGrid(level: Int, aspect: Boolean) = viewModelScope.launch { store.setGrid(level, aspect) }
     fun setSort(s: SortMode) = viewModelScope.launch { store.setSort(s) }
     fun markAskedManage() = viewModelScope.launch { store.setAsked() }

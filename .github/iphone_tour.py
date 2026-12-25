@@ -91,14 +91,13 @@ swipe(540, 900, 540, 1900, 300); shot("library_top")
 t = first_thumb()
 if t:
     tap_xy(*t, wait=0.25); shot("viewer_opening", wait=0); shot("viewer", wait=1.6); labels()
-    tap_xy(540, 1200, wait=1.0); shot("viewer_chrome_hidden"); tap_xy(540, 1200, wait=1.0)
     # Info: swipe up (as on the iPhone); the ⓘ button if the swipe does nothing
-    swipe(540, 1700, 540, 900, 350); shot("info_swipe"); labels()
+    swipe(540, 1500, 540, 700, 300); shot("info_swipe", wait=1.4); labels()
     if not find(k("add_caption")):
         tapk("info", lowest=True); shot("info"); labels()
-    swipe(540, 1900, 540, 1100, 450); shot("info_scrolled")
-    if not tapk("info", lowest=True): back()
-    shot("info_closed")
+    swipe(540, 1900, 540, 1200, 450); shot("info_scrolled")
+    swipe(540, 1900, 540, 1100, 450); shot("info_scrolled_more")
+    swipe(540, 500, 540, 1800, 300); swipe(540, 500, 540, 1800, 300); shot("info_closed")
     # … menu
     if tapk("more"): shot("viewer_more_menu"); labels(); back()
     # heart
@@ -131,10 +130,10 @@ if tapk("tab_collections", lowest=True, wait=2):
     for i in range(6): swipe(540, 800, 540, 1900, 250, wait=0.6)
     if tapk("more"): shot("collections_more_menu"); labels(); back()
     if tapk("customize_reorder"): shot("collections_customize"); labels(); back()
-    # settings (profile on the iPhone)
-    if tapk("settings", wait=2):
-        shot("settings"); labels()
-        for i in range(3): swipe(540, 1900, 540, 800, 500); shot(f"settings_scroll_{i}")
+    # profile sheet (as on the iPhone)
+    if tapk("profile", "settings", wait=2):
+        shot("profile_sheet"); labels()
+        for i in range(3): swipe(540, 1900, 540, 900, 500); shot(f"profile_scroll_{i}")
         back(2)
     # Recently Deleted / Hidden
     for key in ("recently_deleted", "hidden"):
@@ -142,6 +141,11 @@ if tapk("tab_collections", lowest=True, wait=2):
             if find(k(key)): break
             swipe(540, 1900, 540, 900, 500)
         if tapk(key, wait=2.5): shot(f"page_{key}"); labels(); back(2)
+
+# ── The app's own settings: long-press the icon › Settings ──
+sh(f"am start -a com.galeria.app.SETTINGS -n {PKG}/.MainActivity"); time.sleep(3); shot("app_settings_shortcut"); labels()
+sh("cmd shortcut get-shortcuts --user 0 com.galeria.app 2>/dev/null | head -5 || true")
+say("   shortcuts:", sh("dumpsys shortcut | grep -A2 'Package: com.galeria.app' | head -8"))
 
 # ── Search ──
 launch()

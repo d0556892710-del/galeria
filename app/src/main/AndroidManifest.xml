@@ -45,6 +45,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.APP_GALLERY" />
             </intent-filter>
+            <!-- Long-press the icon › Settings: the app's own settings live outside the gallery, like iPhone's Settings app -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+            <intent-filter>
+                <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
 
             <!-- Open photos and videos from other apps (WhatsApp, Files, browser…) -->
             <intent-filter>

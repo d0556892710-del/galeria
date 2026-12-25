@@ -76,6 +76,9 @@ class VideoController(context: Context) {
     var ended by mutableStateOf(false)
     var current: Uri? = null
         private set
+    /** Profile sheet: "Auto-Play Motion" and "Loop Videos". */
+    var autoPlay = true
+    var loop = true
 
     init {
         player.addListener(object : Player.Listener {
@@ -95,11 +98,11 @@ class VideoController(context: Context) {
         ended = false
         aspect = 0f
         position = 0L
-        player.repeatMode = Player.REPEAT_MODE_OFF
+        player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         player.volume = if (muted) 0f else 1f
         player.setMediaItem(MediaItem.fromUri(uri))
         player.prepare()
-        player.playWhenReady = true
+        player.playWhenReady = autoPlay
     }
 
     fun stop() {

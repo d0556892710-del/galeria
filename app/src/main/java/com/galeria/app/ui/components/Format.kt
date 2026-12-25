@@ -18,12 +18,15 @@ class Fmt(val locale: Locale) {
     private val zone = ZoneId.systemDefault()
     private val medium = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
     private val long = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale)
+    private val full = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale)
     private val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
     private val monthYear = DateTimeFormatter.ofPattern("LLL y", locale)
 
     private fun d(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone)
     fun medium(ms: Long): String = medium.format(d(ms))
     fun long(ms: Long): String = long.format(d(ms))
+    /** "יום שישי, 25 בדצמבר 2026" / "Friday, December 25, 2026". */
+    fun full(ms: Long): String = full.format(d(ms))
     fun time(ms: Long): String = time.format(d(ms))
     fun monthYearShort(ms: Long): String = monthYear.format(d(ms))
     fun month(m: Int): String = java.time.Month.of(m).getDisplayName(TextStyle.FULL_STANDALONE, locale)

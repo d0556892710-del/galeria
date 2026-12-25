@@ -92,7 +92,6 @@ import com.galeria.app.ui.library.Dock
 import com.galeria.app.ui.library.DockMode
 import com.galeria.app.ui.library.EmptyState
 import com.galeria.app.ui.library.FastScroller
-import com.galeria.app.ui.library.GridFooter
 import com.galeria.app.ui.library.GridHandle
 import com.galeria.app.ui.library.GridLevels
 import com.galeria.app.ui.library.LibraryViews
@@ -279,6 +278,8 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
             var acc = 0f
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (vm.tab != Tab.Library || vm.searching || vm.selecting || vm.zoom != Zoom.All || vm.picker != null) return Offset.Zero
+                // Like iPhone, a library that fits on one screen doesn't scroll, so the bar stays as it is.
+                if (!gridState.canScrollForward && !gridState.canScrollBackward) return Offset.Zero
                 val dy = available.y
                 if (dy == 0f) return Offset.Zero
                 // The direction that shrinks the tab bar to Years · Months · All is a setting.
@@ -405,7 +406,6 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
                                 onToggle = { m -> vm.toggleSelect(m.id) },
                                 onLongPress = { m -> if (!vm.selecting) { vm.selecting = true; vm.selected = setOf(m.id) } },
                                 onPinch = { d, _ -> changeLevel(d) },
-                                footer = { GridFooter(items) },
                                 header = if (vm.limitedAccess) ({ LimitedBanner { bridge.requestPermissions() } }) else null,
                             )
                         },
@@ -479,10 +479,17 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
         when {
             vm.searching -> TopBar(stringResource(R.string.search), null)
             vm.tab == Tab.Collections && picker == null -> TopBar(stringResource(R.string.tab_collections), null) {
+                // As on iPhone: Show All · Collapse All · Reorder; the profile opens the profile sheet.
                 GlassIconButton(backdrop, Sym.ellipsis, stringResource(R.string.more), {
-                    overlays.menu(moreRect, MenuSpec(groups = listOf(listOf(MenuItem(ctx.getString(R.string.settings), Sym.gear) { vm.push(Page.Settings) }))))
+                    overlays.menu(moreRect, MenuSpec(groups = listOf(
+                        listOf(
+                            MenuItem(ctx.getString(R.string.show_all), Sym.chevronDown) { vm.collapsed = emptySet() },
+                            MenuItem(ctx.getString(R.string.collapse_all), Sym.chevronForward) { vm.collapsed = settings.sections.toSet() },
+                        ),
+                        listOf(MenuItem(ctx.getString(R.string.customize_reorder), Sym.reorder) { vm.customizing = true }),
+                    )))
                 }, Modifier.onRootRect { moreRect = it })
-                GlassIconButton(backdrop, Sym.person, stringResource(R.string.settings), { vm.push(Page.Settings) }, iconSize = 24.dp, iconTint = p.secondaryLabel)
+                GlassIconButton(backdrop, Sym.person, stringResource(R.string.profile), { vm.profileOpen = true }, iconSize = 24.dp, iconTint = p.secondaryLabel)
             }
             else -> TopBar(if (picker != null) stringResource(R.string.choose_items) else stringResource(R.string.tab_library), { subtitleState.value }) {
                 if (picker != null) {
@@ -610,6 +617,7 @@ private fun MainShell(vm: AppViewModel, settings: AppSettings) {
 
         // ------------------------------ Collections: Customize & Reorder ------------------------------
         if (vm.customizing) com.galeria.app.ui.collections.CustomizeSheet(vm, settings) { vm.customizing = false }
+        if (vm.profileOpen) com.galeria.app.ui.settings.ProfileSheet(vm, backdrop) { vm.profileOpen = false }
 
         // ------------------------------ editor ------------------------------
         vm.editing?.let { m ->

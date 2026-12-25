@@ -145,6 +145,11 @@ class MainActivity : AppCompatActivity(), Bridge {
                     if (m != null) vm.openExternal(m)
                 }
             }
+            // The app's own settings: from the icon's long-press menu, or Android's App info › ⚙.
+            "com.galeria.app.SETTINGS", Intent.ACTION_APPLICATION_PREFERENCES -> {
+                vm.profileOpen = false
+                if (vm.pages.lastOrNull() != com.galeria.app.ui.root.Page.Settings) vm.push(com.galeria.app.ui.root.Page.Settings)
+            }
             Intent.ACTION_PICK, Intent.ACTION_GET_CONTENT -> {
                 val type = i.type ?: ""
                 vm.picker = PickerState(
