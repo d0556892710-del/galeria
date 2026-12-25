@@ -32,7 +32,10 @@ tap("Cancel"); time.sleep(1); shot("01_library")
 sh(f"am start -a android.intent.action.VIEW -d content://media/external/images/media/{mid} -t image/jpeg -n {PKG}/.MainActivity")
 time.sleep(4); shot("02_viewer")
 tap("Edit"); time.sleep(4); shot("03_editor")
-tap("Clean Up"); time.sleep(2); p = shot("04_cleanup_mode")
+# Clean Up is in the editor's … menu (as iPhone keeps extra tools there).
+if not tap("Clean Up"):
+    tap("More"); time.sleep(1.5); tap("Clean Up")
+time.sleep(2); p = shot("04_cleanup_mode")
 # Find where the photo is drawn (the editor background is black).
 a = np.asarray(Image.open(p).convert("RGB")).astype(int)
 lum = a.sum(axis=2)
