@@ -34,7 +34,11 @@ time.sleep(4); shot("02_viewer")
 tap("Edit"); time.sleep(4); shot("03_editor")
 # Clean Up is in the editor's … menu (as iPhone keeps extra tools there).
 if not tap("Clean Up"):
-    tap("More"); time.sleep(1.5); tap("Clean Up")
+    # The editor's … is the lowest "More" on screen (the viewer's own … is in the top bar under it).
+    hits = [b for t, d, b in nodes() if d.strip() == "More" and len(b) == 4]
+    if hits:
+        b = max(hits, key=lambda b: b[1]); sh(f"input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(1.5)
+    tap("Clean Up")
 time.sleep(2); p = shot("04_cleanup_mode")
 # Find where the photo is drawn (the editor background is black).
 a = np.asarray(Image.open(p).convert("RGB")).astype(int)
