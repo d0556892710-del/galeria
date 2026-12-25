@@ -318,9 +318,9 @@ private fun CoverCard(
         }
         if (badge != null && cover != null) Icon(badge, null, Modifier.align(Alignment.TopStart).padding(10.dp).size(22.dp), tint = Color.White)
         Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 9.dp)) {
-            Text(
+            com.galeria.app.ui.components.OneLineText(
                 title, style = Type.subheadSemibold.copy(shadow = if (cover != null) labelShadow else null),
-                color = if (cover != null) Color.White else p.label, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = if (cover != null) Color.White else p.label,
             )
             if (count != null) Text(count.toString(), style = Type.caption1.copy(shadow = labelShadow), color = Color.White.copy(alpha = .85f))
         }
