@@ -94,6 +94,11 @@ if t:
     # Info: swipe up (as on the iPhone); the ⓘ button if the swipe does nothing
     swipe(540, 1500, 540, 700, 300); shot("info_swipe", wait=1.4); labels()
     if not find(k("add_caption")):
+        # a slower, finger-like drag
+        sh("input motionevent DOWN 540 1600"); time.sleep(.05)
+        for yy in range(1560, 760, -40): sh(f"input motionevent MOVE 540 {yy}")
+        sh("input motionevent UP 540 760"); shot("info_drag", wait=1.4); labels()
+    if not find(k("add_caption")):
         tapk("info", lowest=True); shot("info"); labels()
     swipe(540, 1900, 540, 1200, 450); shot("info_scrolled")
     swipe(540, 1900, 540, 1100, 450); shot("info_scrolled_more")
@@ -157,6 +162,7 @@ if tapk("search", lowest=True, wait=2):
     sh("input text zzqq"); time.sleep(2); sh("input keyevent KEYCODE_ENTER"); time.sleep(2); shot("search_no_results")
 
 log = adb("logcat", "-d").decode("utf-8", "ignore")
+open(f"{OUT}/logcat_info.txt", "w").write("\n".join(l for l in log.splitlines() if "PhotosInfo" in l))
 open(f"{OUT}/logcat_errors.txt", "w").write("\n".join(l for l in log.splitlines() if "FATAL" in l or "AndroidRuntime" in l))
 say("RESULT:", "FAIL (crash)" if ("FATAL EXCEPTION" in log and PKG in log) else "PASS")
 R.close()

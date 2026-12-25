@@ -54,7 +54,6 @@ import com.galeria.app.data.Places
 import com.galeria.app.ui.components.LocalOverlays
 import com.galeria.app.ui.components.PromptSpec
 import com.galeria.app.ui.components.ThumbImage
-import com.galeria.app.ui.components.fileSize
 import com.galeria.app.ui.components.duration
 import com.galeria.app.ui.components.onRootRect
 import com.galeria.app.ui.components.pressable
@@ -171,7 +170,7 @@ internal fun InfoPanel(
                 val spec = buildList {
                     if (mp >= .95) add(stringResource(R.string.megapixels, mp.roundToInt()))
                     if (m.displayWidth > 0) add("${m.displayWidth} × ${m.displayHeight}")
-                    if (m.size > 0) add(fileSize(ctx, m.size))
+                    if (m.size > 0) add(sizeText(ctx, m.size))
                     if (m.isVideo && m.duration > 0) add(duration(m.duration))
                 }.joinToString(" • ") { "\u2066$it\u2069" } // each piece kept whole in Hebrew too
                 if (spec.isNotBlank()) Text(spec, style = Type.footnote, color = p.secondaryLabel, modifier = Modifier.padding(top = 2.dp))
@@ -189,7 +188,7 @@ internal fun InfoPanel(
                     cells.forEachIndexed { i, c ->
                         if (i > 0) Box(Modifier.width(1.dp).height(18.dp).background(p.separator))
                         Text(
-                            c ?: "-", style = Type.footnote, color = p.secondaryLabel, textAlign = TextAlign.Center,
+                            c?.let { "\u2066$it\u2069" } ?: "-", style = Type.footnote, color = p.secondaryLabel, textAlign = TextAlign.Center,
                             maxLines = 1, modifier = Modifier.weight(1f),
                         )
                     }
@@ -247,6 +246,13 @@ internal fun InfoPanel(
             )
         }
     }
+}
+
+/** "523 ק״ב" / "1.2 מ״ב", in the app's language (decimal units, like iPhone). */
+private fun sizeText(ctx: Context, bytes: Long): String {
+    val kb = bytes / 1000.0
+    return if (kb < 1000) ctx.getString(R.string.size_kb, kb.roundToInt().toString())
+    else ctx.getString(R.string.size_mb, "%.1f".format(java.util.Locale.US, kb / 1000.0))
 }
 
 @Composable

@@ -404,4 +404,6 @@
     <string name="no_recent_days_sub">Photos and videos from the last few days appear here.</string>
     <string name="no_trips">No Trips Available</string>
     <string name="no_trips_sub">Trips will appear here after more photos and videos are added to your library.</string>
+    <string name="size_kb">%1$s KB</string>
+    <string name="size_mb">%1$s MB</string>
 </resources>

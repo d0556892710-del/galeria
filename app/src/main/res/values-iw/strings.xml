@@ -411,4 +411,6 @@
     <string name="no_recent_days_sub">תמונות וסרטונים מהימים האחרונים יופיעו כאן.</string>
     <string name="no_trips">אין טיולים זמינים</string>
     <string name="no_trips_sub">טיולים יופיעו כאן לאחר שתמונות וסרטונים נוספים יתווספו לספריה.</string>
+    <string name="size_kb">%1$s ק״ב</string>
+    <string name="size_mb">%1$s מ״ב</string>
 </resources>

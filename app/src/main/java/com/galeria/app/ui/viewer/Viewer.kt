@@ -300,12 +300,14 @@ fun Viewer(
     }
     /** A drag on the photo while Info is open, or upwards from rest (finger up = negative). */
     fun infoDrag(dy: Float) {
+        android.util.Log.d("PhotosInfo", "drag dy=$dy shift=$infoShift open=$infoOpen h=${boxSize.height}")
         infoAnim?.cancel()
         if (!infoOpen) { infoOpen = true; chrome = true }
         infoShift = (infoShift - dy).coerceIn(0f, maxShift())
     }
     /** The finger lifts: Info opens or closes, or stays where it was left if pushed past open. */
     fun infoEnd(vy: Float) {
+        android.util.Log.d("PhotosInfo", "end vy=$vy shift=$infoShift open=${openShift()}")
         val s = infoShift
         when {
             vy > .5f -> showInfo(false)
@@ -932,6 +934,7 @@ private fun MediaPage(
                             }
                         }
                     } while (ev.changes.any { it.pressed })
+                    android.util.Log.d("PhotosInfo", "gesture mode=$mode total=$total zoomed=${zs.zoomed}")
                     when (mode) {
                         1 -> if (zs.scale < 1f) scope.launch {
                             // A filled photo pinched smaller settles on the whole photo (or back to filling, if only a little).

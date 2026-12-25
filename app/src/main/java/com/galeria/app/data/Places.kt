@@ -82,7 +82,12 @@ object Places {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         c.drawColor(if (dark) 0xFF2B2B2D.toInt() else 0xFFF2EFE9.toInt())
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            // CARTO's night map is near black; lifted to the grey of iPhone's dark map.
+            if (dark) colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(floatArrayOf(
+                2f, 0f, 0f, 0f, 24f, 0f, 2f, 0f, 0f, 24f, 0f, 0f, 2f, 0f, 26f, 0f, 0f, 0f, 1f, 0f,
+            )))
+        }
         var any = false
         for (ty in y0..y1) for (tx in x0..x1) {
             if (ty < 0 || ty >= n) continue
