@@ -82,6 +82,8 @@ fun ShareSheet(vm: AppViewModel, items: List<Media>, actions: Actions, more: Mor
     val sheetBg = if (p.dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
     val group = if (p.dark) Color(0xFF2C2C2E) else Color.White
     var withLocation by remember { mutableStateOf(true) }
+    // Location and its option only matter for photos (videos go as they are).
+    val hasPhotos = remember(items) { items.any { !it.isVideo } }
     var options by remember { mutableStateOf(false) }
     val targets = remember(items) { bridge.shareTargets(items) }
     val appIcon = remember { runCatching { ctx.packageManager.getApplicationIcon(ctx.packageName).toBitmap(144, 144).asImageBitmap() }.getOrNull() }
@@ -115,14 +117,14 @@ fun ShareSheet(vm: AppViewModel, items: List<Media>, actions: Actions, more: Mor
                 if (appIcon != null) Image(appIcon, null, Modifier.size(56.dp).clip(RoundedCornerShape(13.dp)))
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(selectionLabel(items), style = Type.headline, color = p.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                    if (hasPhotos) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                         if (withLocation) Icon(Sym.pin, null, Modifier.size(12.dp), tint = p.secondaryLabel)
                         Text(
                             stringResource(if (withLocation) R.string.location_included else R.string.no_location_shared),
                             style = Type.footnote, color = p.secondaryLabel, modifier = Modifier.padding(start = 4.dp),
                         )
                     }
-                    Text(
+                    if (hasPhotos) Text(
                         stringResource(R.string.options) + "  ›", style = Type.subheadSemibold, color = p.label,
                         modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(group)
                             .pressable { options = !options }.padding(horizontal = 14.dp, vertical = 7.dp),

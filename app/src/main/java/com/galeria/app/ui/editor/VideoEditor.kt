@@ -30,6 +30,9 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.galeria.app.ui.components.pressable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -283,7 +286,7 @@ private fun VideoEditorContent(vm: AppViewModel, m: Media, onClose: () -> Unit) 
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Column(Modifier.fillMaxSize()) {
-            Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(60.dp))
+            Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(112.dp))
             Box(Modifier.weight(1f).fillMaxWidth().backdropSource(backdrop), contentAlignment = Alignment.Center) {
                 val st = still
                 if (tab == VTab.Crop && st != null) {
@@ -340,40 +343,48 @@ private fun VideoEditorContent(vm: AppViewModel, m: Media, onClose: () -> Unit) 
                 }
             }
             Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(top = 4.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
-                ModeTabs(backdrop, labels, tab.ordinal, onSelect = { tab = tabs[it] })
+                EditTabs(backdrop, tabs.zip(labels).map { (t, l) ->
+                    (when (t) { VTab.Video -> Sym.playRectangle; VTab.Adjust -> Sym.dial; VTab.Filters -> Sym.filters; VTab.Crop -> Sym.crop }) to l
+                }, tab.ordinal, onSelect = { tab = tabs[it] })
             }
         }
 
-        Row(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 16.dp).height(60.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            GlassIconButton(backdrop, Sym.xmark, stringResource(R.string.cancel), { cancel() })
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        // iPhone: "Cancel" and a yellow "Done", the tab's tools under them.
+        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassTextButton(backdrop, stringResource(R.string.cancel), { cancel() })
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier.height(36.dp).clip(RoundedCornerShape(18.dp))
+                        .background(if (changed) EditYellow else Color.White.copy(alpha = .14f))
+                        .pressable(enabled = changed && !saving) { done() }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(stringResource(R.string.done), style = Type.bodyMedium, color = if (changed) Color.Black else Color.White.copy(alpha = .4f)) }
+            }
+            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
                 when (tab) {
                     VTab.Video -> GlassIconButton(
                         backdrop, if (params.muted) Sym.speakerSlash else Sym.speaker,
                         stringResource(if (params.muted) R.string.unmute else R.string.mute), { params = params.copy(muted = !params.muted) },
                         tint = if (params.muted) EditYellow.copy(alpha = .9f) else null, iconTint = if (params.muted) Color.Black else null,
                     )
-                    VTab.Crop -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        GlassIconButton(backdrop, Sym.flip, stringResource(R.string.flip), {
-                            params = params.copy(flip = !params.flip, crop = flipCrop(params.crop))
-                        })
+                    VTab.Crop -> {
                         GlassIconButton(backdrop, Sym.rotate, stringResource(R.string.rotate), {
                             params = params.copy(rot = (params.rot + 1) % 4, crop = rotateCrop(params.crop), portraitAspect = !params.portraitAspect)
                         })
-                        if (params.geometryChanged) GlassTextButton(backdrop, stringResource(R.string.reset).uppercase(), { params = params.resetGeometry() }, color = EditYellow)
+                        GlassIconButton(backdrop, Sym.flip, stringResource(R.string.flip), {
+                            params = params.copy(flip = !params.flip, crop = flipCrop(params.crop))
+                        })
+                        if (params.geometryChanged) Box(
+                            Modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(EditYellow)
+                                .pressable { params = params.resetGeometry() }.padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(stringResource(R.string.reset), style = Type.subheadSemibold, color = Color.Black) }
                     }
-                    else -> if (hadEdits) GlassTextButton(backdrop, stringResource(R.string.revert).uppercase(), { revert() }, color = p.red)
+                    else -> if (hadEdits) GlassTextButton(backdrop, stringResource(R.string.revert_to_original), { revert() }, color = p.red)
                 }
             }
-            GlassIconButton(
-                backdrop, Sym.checkmark, stringResource(R.string.done), { done() },
-                enabled = changed && !saving,
-                tint = if (changed) EditYellow else null,
-                iconTint = if (changed) Color.Black else Color.White.copy(alpha = .4f),
-            )
         }
 
         if (saving) {
