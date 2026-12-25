@@ -86,7 +86,7 @@ fun DrawScope.drawGlassLens(
     val ys = state.glyphShader
     if (Build.VERSION.SDK_INT < 33 || gs == null || ys == null) {
         val path = Path().apply { addRoundRect(RoundRect(f.cx - w / 2f, f.cy - h / 2f, f.cx + w / 2f, f.cy + h / 2f, CornerRadius(rx, ry))) }
-        val pill = if (cfg.restClear) colors.pillClear else colors.pill
+        val pill = if (restClear(cfg)) colors.pillClear else colors.pill
         clipPath(path) {
             drawRect(pill.copy(alpha = pill.alpha * (1f - lift01)))
             drawRect(Color.White.copy(alpha = .08f * lift01))
@@ -108,7 +108,8 @@ fun DrawScope.drawGlassLens(
     p.hw = w / 2f; p.hh = h / 2f
     p.rx = rx; p.ry = ry
     val rest = restOptics(cfg)
-    val pill = if (cfg.restClear) colors.pillClear else colors.pill
+    val clear = restClear(cfg)
+    val pill = if (clear) colors.pillClear else colors.pill
     p.zoom = 1f + (cfg.zoom.value - 1f) * lift01
     p.refr = cfg.refraction.value * dp * max(lift01, rest * .7f)
     p.band = min(w, h) / 2f * cfg.band.value
@@ -117,8 +118,9 @@ fun DrawScope.drawGlassLens(
     p.spec = cfg.highlight.value
     p.dp = dp
     p.tr = pill.red; p.tg = pill.green; p.tb = pill.blue
-    p.ta = pill.alpha * (1f - lift01)
-    p.pillK = if (cfg.restClear) 0f else colors.pillK; p.pillPivot = colors.pillPivot
+    val curved = !clear && colors.pillAmp > 0f
+    p.ta = (if (curved) 1f else pill.alpha) * (1f - lift01)
+    p.pillAmp = if (curved) colors.pillAmp else 0f; p.pillPow = colors.pillPow
     p.lift = max(lift01, rest)
     p.shadow = cfg.shadow.value * lift01 * colors.shadowScale
     p.hlBg = 0f

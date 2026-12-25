@@ -84,10 +84,11 @@ data class GlassLook(
     val rimAlpha: Float,
     val contentColor: Color,
     val shadowAlpha: Float,
-    /** Adaptive grey (with the glass shader): the tint's grey over black, and how much it rises with
-     *  the brightness under the glass (0..1 units). 0 = a fixed tint. */
-    val adaptLo: Float = 0f,
-    val adaptSlope: Float = 0f,
+    /** iPhone's tone curve c0 + c1·x + c2·x² on what is under the glass, used instead of [tint]
+     *  when the glass shader runs (c1 = 0: off, the tint is drawn). */
+    val curve0: Float = 0f,
+    val curve1: Float = 0f,
+    val curve2: Float = 0f,
 )
 
 /**
@@ -97,11 +98,16 @@ data class GlassLook(
 fun glassLook(mode: GlassMode, dark: Boolean, clarity: Float = .5f): GlassLook {
     val base = when {
         mode == GlassMode.Clear && !dark -> GlassLook(Color.White.copy(alpha = .30f), 4f, 1.85f, 1f, .95f, Color.Black, .10f)
+        // Version 4.12, kept as a setting to compare with.
+        mode == GlassMode.Clear && dark && com.galeria.app.glass.GlassStyle.before ->
+            GlassLook(Color(0xFF1C1C1E).copy(alpha = .30f), 4f, 1.7f, 1f, .45f, Color.White, .30f)
         // Fitted to the iPhone recording by matching the glass to the same photos a few frames later,
-        // once they had scrolled out from under it: a heavy blur (sigma ~8 dp = radius 15 dp here),
-        // then 45% of the way to a grey that follows the brightness under it: ~119 over photos,
-        // ~90 over the black page (the glass reads 55 there on iPhone, not 67 as a fixed grey gives).
-        mode == GlassMode.Clear && dark -> GlassLook(Color(0xFF797979).copy(alpha = .45f), 15f, 1.25f, 1f, .22f, Color.White, .30f, adaptLo = .33f, adaptSlope = .27f)
+        // once they had scrolled out from under it: a heavy blur (radius 12 dp), then iPhone's tone
+        // curve .117 + 1.05x − .517x² (black → 30, a dark card 26 → 56, a photo at 125 → 129, white →
+        // 166: darks lift, brights keep about half their contrast). The tint is the fallback without
+        // the shader (Android 12).
+        mode == GlassMode.Clear && dark -> GlassLook(Color(0xFF797979).copy(alpha = .49f), 12f, 1.25f, 1f, .18f, Color.White, .30f,
+            curve0 = .117f, curve1 = 1.05f, curve2 = -.517f)
         mode == GlassMode.Tinted && !dark -> GlassLook(Color(0xFFF7F7F9).copy(alpha = .78f), 14f, 1.6f, .55f, .9f, Color.Black, .12f)
         mode == GlassMode.Tinted -> GlassLook(Color(0xFF242426).copy(alpha = .80f), 14f, 1.5f, .55f, .35f, Color.White, .35f)
         // Frosted: milky, strongly blurred glass that keeps only the colours of what is behind.

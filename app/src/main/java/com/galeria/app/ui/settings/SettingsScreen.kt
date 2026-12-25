@@ -187,6 +187,14 @@ fun SettingsScreen(vm: AppViewModel, backdrop: Backdrop, onBack: () -> Unit) {
             }
             Footer(stringResource(R.string.glass_footer))
 
+            Header(stringResource(R.string.glass_style))
+            Group {
+                CheckRow(stringResource(R.string.glass_style_before), s.glassBefore) { vm.setFlag(com.galeria.app.data.Flags.GlassBefore, true) }
+                Divider()
+                CheckRow(stringResource(R.string.glass_style_after), !s.glassBefore) { vm.setFlag(com.galeria.app.data.Flags.GlassBefore, false) }
+            }
+            Footer(stringResource(R.string.glass_style_footer))
+
             Header(stringResource(R.string.language))
             Group {
                 val options = listOf("" to stringResource(R.string.lang_system), "en" to stringResource(R.string.lang_en), "he" to stringResource(R.string.lang_he))

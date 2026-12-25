@@ -255,6 +255,8 @@ private class GlassNode(
         val src = backdrop?.layer
         val el = effectLayer
         val l = look
+        // Read here, so switching the glass style in Settings redraws every surface.
+        val before = GlassStyle.before
         clipPath(path) {
             if (src != null && el != null && GlassFx.supported) {
                 val blurPx = l.blurDp * density
@@ -266,10 +268,10 @@ private class GlassNode(
                 // The light comes from a little further round for a surface further along the screen.
                 val across = if (rootW > 0f) ((pos.x + size.width / 2f) / rootW - .5f) else 0f
                 val angle = -.785f + across * 1.2f
-                // The adaptive grey is mixed in by the shader (it needs to see the brightness under the glass).
-                val adaptive = lensOn && tint == null && l.adaptLo > 0f
+                // iPhone's tone curve is applied by the shader, in place of the tint.
+                val adaptive = lensOn && tint == null && l.curve1 > 0f
                 val key = listOf(
-                    size.width.roundToInt(), size.height.roundToInt(), radius.roundToInt(), l, density, lensOn, adaptive,
+                    size.width.roundToInt(), size.height.roundToInt(), radius.roundToInt(), l, density, lensOn, adaptive, before,
                     if (lensOn) listOf(sys.surfRefr.value, sys.surfBand.value, sys.surfDisp.value, sys.surfSpec.value, (angle * 50f).roundToInt()) else null,
                 )
                 if (key != effectKey || effect == null) {
@@ -278,7 +280,7 @@ private class GlassNode(
                 if (lensOn && Build.VERSION.SDK_INT >= 33) {
                     val sh = lensShader ?: LensFx.newShader().also { lensShader = it }
                     if (sh != null) lensFx = LensFx.surface(sh, sys, size.width, size.height, pad.toFloat(), radius, angle, density, l.refraction,
-                        if (adaptive) floatArrayOf(l.tint.alpha, l.adaptLo, l.adaptSlope) else null)
+                        if (adaptive) floatArrayOf(l.curve0, l.curve1, l.curve2) else null)
                 }
                 if (lensFx == null && GlassFx.refractionSupported && l.refraction > 0f) {
                     try {
@@ -319,9 +321,11 @@ private class GlassNode(
                     .68f to Color.White.copy(alpha = a * .14f), 1f to Color.White.copy(alpha = a * .7f),
                     start = Offset.Zero, end = Offset(w, h),
                 ),
-                // iPhone's rim is a hairline, barely lighter than the glass (no wide glowing band).
-                style = Stroke(width = 1.3f * density),
+                // iPhone's rim is a hairline, barely lighter than the glass (no wide glowing band);
+                // version 4.12 had a wider rim and a soft glow around it.
+                style = Stroke(width = (if (before) 2.2f else 1.3f) * density),
             )
+            if (before) drawOutline(outline, color = Color.White.copy(alpha = .10f * highlight), style = Stroke(width = 9f * density))
         }
         drawContent()
     }

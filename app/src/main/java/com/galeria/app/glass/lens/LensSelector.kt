@@ -72,24 +72,31 @@ data class LensColors(
     val shadowScale: Float = 1f,
     /** The resting selection when it is clear glass ([LensConfig.restClear]): a faint sheen. */
     val pillClear: Color = Color.White.copy(alpha = .06f),
-    /** The dark pill adapts: alpha × (1 + [pillK] × (brightness under it − [pillPivot])). */
-    val pillK: Float = 0f,
-    val pillPivot: Float = 0f,
+    /** With the glass shader, the dark pill keeps [pillAmp] × brightness^[pillPow] of the glass under
+     *  it (0 = a fixed [pill] tint, which is also the fallback without the shader). */
+    val pillAmp: Float = 0f,
+    val pillPow: Float = 0f,
 )
 
 /** iPhone's values, measured from iOS 26 Photos screenshots. */
 fun lensColors(dark: Boolean, accent: Color, glyph: Color): LensColors =
-    // Measured on the iPhone (dark): the resting pill darkens the bar's glass by ~46% over the black
-    // page (57 → 31) and by ~27% over photos (fitted against the photos once scrolled out from under
-    // the bar). It follows the brightness under it: .365 at .375, ×1.26 at .22, ×.74 at .53.
-    if (dark) LensColors(glyph, accent, Color.Black.copy(alpha = .365f), 1f, Color.White.copy(alpha = .06f), pillK = -1.68f, pillPivot = .375f)
+    // Version 4.12 (a setting, to compare with): a near-opaque dark pill, though by default the
+    // resting pill was clear glass then.
+    if (dark && com.galeria.app.glass.GlassStyle.before) LensColors(glyph, accent, Color(0xFF1C1C1E).copy(alpha = .96f), 1f, Color.White.copy(alpha = .06f))
+    // Measured on the iPhone (dark): the resting pill darkens the bar's glass by ~46% where the bar
+    // reads 57 (over a dark card) and by ~27% where it reads ~135 (over photos, fitted against the
+    // photos once scrolled out from under the bar): it keeps .89 × brightness^(1/3) of it.
+    else if (dark) LensColors(glyph, accent, Color.Black.copy(alpha = .365f), 1f, Color.White.copy(alpha = .06f), pillAmp = .89f, pillPow = 1f / 3f)
     else LensColors(glyph, accent, Color.Black.copy(alpha = .075f), .6f, Color.Black.copy(alpha = .035f))
 
 /**
  * How much of the lens optics the resting pill keeps: clear glass shows its rim, a little bending
  * and its highlights even when untouched; the dark pill shows none.
  */
-internal fun restOptics(cfg: LensConfig): Float = if (cfg.restClear) .45f else 0f
+internal fun restOptics(cfg: LensConfig): Float = if (restClear(cfg)) .45f else 0f
+
+/** Clear resting glass: the setting, or always with the glass of version 4.12 (its default then). */
+internal fun restClear(cfg: LensConfig): Boolean = com.galeria.app.glass.GlassStyle.before || cfg.restClear
 
 /**
  * Records what an element draws (a bar's glass, say) into a layer, so a lens above it can show
@@ -147,7 +154,7 @@ fun LensSelector(
     labels: List<String>,
     modifier: Modifier = Modifier,
     inset: Dp = 4.dp,
-    under: (DrawScope.(origin: Offset) -> Unit)? = null,
+    under: (DrawScope.(origin: Offset, lift: Float) -> Unit)? = null,
     subscribe: ((() -> Unit) -> (() -> Unit))? = null,
     /** Keep the lens lifted without a finger (to show the bubble while its values change). */
     holdLifted: Boolean = false,
@@ -240,7 +247,7 @@ private data class LensElement(
     val count: Int,
     val inset: Float,
     val rtl: Boolean,
-    val under: (DrawScope.(Offset) -> Unit)?,
+    val under: (DrawScope.(Offset, Float) -> Unit)?,
     val subscribe: ((() -> Unit) -> (() -> Unit))?,
     val drawItem: DrawScope.(Int, Offset, Size, Boolean) -> Unit,
 ) : ModifierNodeElement<LensNode>() {
@@ -339,7 +346,7 @@ private class LensNode(var e: LensElement) : Modifier.Node(), DrawModifierNode, 
         if (Build.VERSION.SDK_INT < 33 || gs == null || ys == null || gL == null || yL == null || under == null) {
             // No AGSL (or nothing to bend): a pill that grows, without bending what is under it.
             val path = Path().apply { addRoundRect(RoundRect(cx - lw0 / 2f, cy - lh0 / 2f, cx + lw0 / 2f, cy + lh0 / 2f, CornerRadius(rx, ry))) }
-            val pill = if (cfg.restClear) col.pillClear else col.pill
+            val pill = if (restClear(cfg)) col.pillClear else col.pill
             clipPath(path) {
                 drawRect(pill.copy(alpha = pill.alpha * (1f - lift01)))
                 drawRect(Color.White.copy(alpha = .08f * lift01))
@@ -365,7 +372,8 @@ private class LensNode(var e: LensElement) : Modifier.Node(), DrawModifierNode, 
         // Clear resting glass keeps part of the optics (rim, a little bending, highlights).
         val rest = restOptics(cfg)
         val optics = max(lift01, rest)
-        val pill = if (cfg.restClear) col.pillClear else col.pill
+        val clear = restClear(cfg)
+        val pill = if (clear) col.pillClear else col.pill
         p.zoom = 1f + (cfg.zoom.value - 1f) * lift01
         p.refr = cfg.refraction.value * dp * max(lift01, rest * .7f)
         p.band = min(lw0, lh0) / 2f * cfg.band.value
@@ -374,8 +382,9 @@ private class LensNode(var e: LensElement) : Modifier.Node(), DrawModifierNode, 
         p.spec = cfg.highlight.value
         p.dp = dp
         p.tr = pill.red; p.tg = pill.green; p.tb = pill.blue
-        p.ta = pill.alpha * (1f - lift01)
-        p.pillK = if (cfg.restClear) 0f else col.pillK; p.pillPivot = col.pillPivot
+        val curved = !clear && col.pillAmp > 0f
+        p.ta = (if (curved) 1f else pill.alpha) * (1f - lift01)
+        p.pillAmp = if (curved) col.pillAmp else 0f; p.pillPow = col.pillPow
         p.lift = optics
         p.shadow = cfg.shadow.value * lift01 * col.shadowScale
         p.hlBg = 0f
@@ -386,7 +395,7 @@ private class LensNode(var e: LensElement) : Modifier.Node(), DrawModifierNode, 
         // Pass 1: the glass, over everything under it.
         gL.renderEffect = LensFx.effect(gs, p, glyphs = false).asComposeRenderEffect()
         gL.record(dens, layoutDirection, IntSize(lw, lh)) {
-            translate(-left, -top) { under(this, origin) }
+            translate(-left, -top) { under(this, origin, lift01) }
         }
         translate(left, top) { drawLayer(gL) }
 

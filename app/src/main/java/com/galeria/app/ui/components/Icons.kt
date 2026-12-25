@@ -77,6 +77,8 @@ object Sym {
     val pause = build("pause") { f(rrect(6.3f, 4.6f, 4.1f, 14.8f, 1.3f)); f(rrect(13.6f, 4.6f, 4.1f, 14.8f, 1.3f)) }
     val xmarkCircle = build("xmarkCircle") { f(circle(12f, 12f, 9.4f)); s("M9 9l6 6M15 9l-6 6", 1.9f, alpha = 0f) }
     val xmark = build("xmark") { s("M6.5 6.5l11 11M17.5 6.5l-11 11", 2.4f) }
+    /** The search ✕ on iPhone: 17 dp across at 24 dp, a 2 dp stroke (measured on the recording). */
+    val xmarkLarge = build("xmarkLarge") { s("M4.6 4.6l14.8 14.8M19.4 4.6l-14.8 14.8", 2.1f) }
     val person = build("person") { f(circle(12f, 8.6f, 4.1f)); f("M4.2 20.6c.8-4.2 3.9-6.3 7.8-6.3s7 2.1 7.8 6.3z") }
     val grid = build("grid") {
         for (r in 0..2) for (c in 0..2) f(rrect(3.6f + c * 6.1f, 3.6f + r * 6.1f, 4.6f, 4.6f, 1.2f))

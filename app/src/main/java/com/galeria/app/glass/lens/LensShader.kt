@@ -17,8 +17,9 @@ import kotlin.math.min
  *  - Refraction: in a bevel band along the rim the sample point is pushed OUTWARD along the edge
  *    normal (cubic), so the rim squeezes in what lies just outside: thick glass, not a tint.
  *    Still glass (bars, buttons) pulls INWARD instead, so its rim magnifies, as on iPhone.
- *  - Adaptive grey (still glass): the grey mixed in follows how bright the area under the glass
- *    is, so the glass is darker over a black page than over photos, as measured on iPhone.
+ *  - Tone curve (still glass): what lies under the glass goes through iPhone's curve, measured on
+ *    the recording: black 0 -> 31, a dark card 26 -> 55, photos keep about half their contrast.
+ *    So the glass is darker over a black page than over photos, from the curve alone.
  *  - Dispersion: in the rim, six wavelengths bend by slightly different amounts (red least,
  *    violet most); the weights add to 1 per channel, so flat areas keep their colour and only
  *    edges and text break into a rainbow.
@@ -44,7 +45,7 @@ uniform float2 light;
 uniform float spec;
 uniform float dpx;
 uniform float4 tint;
-uniform float3 adapt;
+uniform float3 curve;
 uniform float2 pillAd;
 uniform float lift;
 uniform float shadowA;
@@ -77,17 +78,6 @@ float shadowAt(float2 p) {
     float3 s2 = sdf(p - float2(0.0, 2.5 * dpx));
     float sd = max(s2.x, 0.0) / (8.0 * dpx);
     return shadowA * exp(-sd * sd);
-}
-
-// Mean brightness of what is under the glass (five samples across it), 0..1.
-float areaLum(float2 lo, float2 hi) {
-    float2 o2 = halfSize * 0.5;
-    float3 lw = float3(0.2126, 0.7152, 0.0722);
-    return (dot(float4(content.eval(clamp(center, lo, hi))).rgb, lw)
-          + dot(float4(content.eval(clamp(center + float2(o2.x, 0.0), lo, hi))).rgb, lw)
-          + dot(float4(content.eval(clamp(center - float2(o2.x, 0.0), lo, hi))).rgb, lw)
-          + dot(float4(content.eval(clamp(center + float2(0.0, o2.y), lo, hi))).rgb, lw)
-          + dot(float4(content.eval(clamp(center - float2(0.0, o2.y), lo, hi))).rgb, lw)) / 5.0;
 }
 
 half4 main(float2 xy) {
@@ -144,23 +134,27 @@ half4 main(float2 xy) {
     }
 
     float3 col = c.rgb;
+    float ca = c.a;
+    if (curve.y > 0.0) {
+        // Where nothing was recorded, the black page is under the glass (premultiplied: black).
+        col = clamp(float3(curve.x) + curve.y * col + curve.z * col * col, 0.0, 1.0);
+        ca = 1.0;
+    }
     float ta = tint.a;
-    // The resting pill: darker over a dark page than over photos (iPhone: 46% vs 27%).
-    if (pillAd.x != 0.0 && ta > 0.0) ta = ta * clamp(1.0 + pillAd.x * (areaLum(lo, hi) - pillAd.y), 0.0, 2.0);
-    col = mix(col, tint.rgb * c.a, ta);
+    // The resting pill keeps pillAd.x * brightness^pillAd.y of the glass under it: iPhone's pill
+    // darkens a dark bar by ~46% and a bright one by ~27%.
+    if (pillAd.x > 0.0 && ta > 0.0) {
+        float L = dot(col, float3(0.2126, 0.7152, 0.0722));
+        ta = ta * clamp(1.0 - pillAd.x * pow(max(L, 0.0001), pillAd.y), 0.0, 1.0);
+    }
+    col = mix(col, tint.rgb * ca, ta);
     col *= 1.0 - 0.12 * bend * max(n.y, 0.0) * lift;
-    col += float3(0.05 * bend * max(-n.y, 0.0) * lift) * c.a;
+    col += float3(0.05 * bend * max(-n.y, 0.0) * lift) * ca;
     col *= 1.0 - 0.30 * (1.0 - smoothstep(0.0, 2.0 * dpx, -d)) * lift;
     // Static glass (buttons, bars): the highlights go into this pass, as there is no glyph pass.
     float hb = clamp(hl + line, 0.0, 1.0) * hlBg;
-    col = col * (1.0 - hb) + float3(hb) * c.a;
-    float outA = c.a;
-    if (adapt.x > 0.0) {
-        float g = adapt.y + adapt.z * areaLum(lo, hi);
-        col = col * (1.0 - adapt.x) + float3(g) * adapt.x;
-        outA = c.a * (1.0 - adapt.x) + adapt.x;
-    }
-    float4 o = float4(col, outA) * cover + float4(0.0, 0.0, 0.0, shadowAt(p)) * (1.0 - cover);
+    col = col * (1.0 - hb) + float3(hb) * ca;
+    float4 o = float4(col, ca) * cover + float4(0.0, 0.0, 0.0, shadowAt(p)) * (1.0 - cover);
     return half4(o);
 }
 """
@@ -174,10 +168,10 @@ class LensParams {
     var zoom = 1f; var refr = 0f; var band = 1f; var bendK = 3f; var disp = 0f
     var lx = 0f; var ly = -1f; var spec = 1f; var dp = 1f
     var tr = 0f; var tg = 0f; var tb = 0f; var ta = 0f
-    /** Adaptive grey of still glass: alpha, grey over black, grey added per unit of brightness (0 = off). */
-    var adA = 0f; var adLo = 0f; var adSlope = 0f
-    /** Resting pill: its alpha scales by 1 + pillK × (brightness − pillPivot) (0 = fixed). */
-    var pillK = 0f; var pillPivot = 0f
+    /** Still glass: iPhone's tone curve c0 + c1·x + c2·x² on what is under it (c1 = 0: off). */
+    var cv0 = 0f; var cv1 = 0f; var cv2 = 0f
+    /** Resting pill: keeps pillAmp × brightness^pillPow of the glass under it (0 = a fixed tint). */
+    var pillAmp = 0f; var pillPow = 0f
     var lift = 0f; var shadow = 0f
     /** 1 = draw the highlights in the glass pass (static glass without a glyph pass). */
     var hlBg = 0f
@@ -219,8 +213,8 @@ object LensFx {
         sh.setFloatUniform("spec", p.spec)
         sh.setFloatUniform("dpx", p.dp)
         sh.setFloatUniform("tint", p.tr, p.tg, p.tb, p.ta)
-        sh.setFloatUniform("adapt", p.adA, p.adLo, p.adSlope)
-        sh.setFloatUniform("pillAd", p.pillK, p.pillPivot)
+        sh.setFloatUniform("curve", p.cv0, p.cv1, p.cv2)
+        sh.setFloatUniform("pillAd", p.pillAmp, p.pillPow)
         sh.setFloatUniform("lift", p.lift)
         sh.setFloatUniform("shadowA", p.shadow)
         sh.setFloatUniform("fg", if (glyphs) 1f else 0f)
@@ -236,26 +230,38 @@ object LensFx {
      * mode: Clear bends the most, Frosted the least).
      */
     @RequiresApi(33)
-    fun surface(shader: Any, cfg: LensConfig, w: Float, h: Float, pad: Float, radius: Float, angle: Float, dp: Float, strength: Float, adapt: FloatArray? = null): RenderEffect {
+    fun surface(shader: Any, cfg: LensConfig, w: Float, h: Float, pad: Float, radius: Float, angle: Float, dp: Float, strength: Float, curve: FloatArray? = null): RenderEffect {
         val p = LensParams()
         p.width = w + 2f * pad; p.height = h + 2f * pad
         p.cx = pad + w / 2f; p.cy = pad + h / 2f
         p.hw = w / 2f; p.hh = h / 2f
         val r = min(radius, min(w, h) / 2f)
         p.rx = r; p.ry = r
-        p.zoom = 1f
-        p.refr = -cfg.surfRefr.value * dp * strength
-        p.band = min(w, h) / 2f * cfg.surfBand.value
-        p.bendK = 1.2f
-        p.disp = cfg.surfDisp.value
+        if (com.galeria.app.glass.GlassStyle.before) {
+            // Version 4.12: the rim folds in what lies just outside (cubic), no magnification.
+            p.zoom = 1f
+            p.refr = 8f * dp * strength
+            p.band = min(w, h) / 2f * .5f
+            p.bendK = 3f
+            p.disp = .35f
+            p.spec = .7f
+        } else {
+            // Fitted to the iPhone recording: the rim pulls inward, and a round button magnifies
+            // what lies under it as a whole (1.19x), as iPhone's search button does.
+            p.zoom = if (kotlin.math.abs(w - h) < 1.5f * dp) 1.19f else 1f
+            p.refr = -cfg.surfRefr.value * dp * strength
+            p.band = min(w, h) / 2f * cfg.surfBand.value
+            p.bendK = 2.9f
+            p.disp = cfg.surfDisp.value
+            p.spec = cfg.surfSpec.value
+        }
         p.lx = kotlin.math.cos(angle); p.ly = kotlin.math.sin(angle)
-        p.spec = cfg.surfSpec.value
         p.dp = dp
         p.ta = 0f
         p.lift = .7f
         p.shadow = 0f
         p.hlBg = 1f
-        if (adapt != null) { p.adA = adapt[0]; p.adLo = adapt[1]; p.adSlope = adapt[2] }
+        if (curve != null) { p.cv0 = curve[0]; p.cv1 = curve[1]; p.cv2 = curve[2] }
         return effect(shader, p, glyphs = false)
     }
 }

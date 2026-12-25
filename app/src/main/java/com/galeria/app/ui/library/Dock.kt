@@ -185,7 +185,7 @@ fun Dock(
                     Box(
                         Modifier.fillMaxSize().pressable(role = Role.Button, onClick = onSearchClose).semantics { contentDescription = closeLabel },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Sym.xmark, null, Modifier.size(17.dp)) }
+                    ) { Icon(Sym.xmarkLarge, null, Modifier.size(24.dp)) }
                 }
             }
         }

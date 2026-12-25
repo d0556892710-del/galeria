@@ -32,6 +32,7 @@ sh(f"input motionevent UP {tx} {ty}"); time.sleep(1)
 sh(f"input swipe {W//2} {int(H*.30)} {W//2} {int(H*.72)} 600"); shot("library_compact", wait=1.8)   # older photos: compact bar
 sh(f"input swipe {W//2} {int(H*.60)} {W//2} {int(H*.50)} 600"); time.sleep(1.5)                    # grows back
 sh(f"input tap {int(W*.58)} {ty}"); shot("collections_bar", wait=2.5)
+shot("collections_bar_late", wait=3)   # the lens must have landed by now
 # back to the library: search mode, then select mode
 sh(f"input tap {int(W*.80)} {ty}"); time.sleep(2)
 sh(f"input tap {int(W*.12)} {ty}"); shot("search_bar", wait=2.5)
@@ -39,3 +40,22 @@ sh("input keyevent KEYCODE_BACK"); time.sleep(.8); sh("input keyevent KEYCODE_BA
 sh(f"input tap {int(W*.13)} {int(H*.075)}"); time.sleep(1.5)          # Select (top corner)
 sh(f"input tap {int(W*.5)} {int(H*.5)}"); sh(f"input tap {int(W*.83)} {int(H*.5)}"); shot("select_bar", wait=1.5)
 say("RESULT: DONE")
+
+# ---- the "before" glass (Settings › Glass style › Before), for the side-by-side ----
+def tap_text(*texts):
+    sh("uiautomator dump /sdcard/ui.xml"); x = adb("exec-out", "cat", "/sdcard/ui.xml").decode("utf-8", "ignore")
+    for t in texts:
+        m = re.search(r'text="' + re.escape(t) + r'"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+        if m:
+            a, b, c, d = map(int, m.groups()); sh(f"input tap {(a + c) // 2} {(b + d) // 2}"); return True
+    return False
+sh(f"am start -a android.intent.action.APPLICATION_PREFERENCES -p {PKG}"); time.sleep(3)
+found = False
+for i in range(8):
+    if tap_text("לפני", "Before"): found = True; break
+    sh(f"input swipe {W//2} {int(H*.75)} {W//2} {int(H*.35)} 400"); time.sleep(.8)
+say("before style set:", found)
+shot("settings_glass_style", wait=1)
+launch()
+shot("before_library_bar", wait=2)
+sh(f"input tap {int(W*.58)} {int(H*.915)}"); shot("before_collections_bar", wait=3)

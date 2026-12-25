@@ -214,6 +214,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 com.galeria.app.glass.SystemLens.loaded = true
             }
         }
+        // Before / after glass (Settings): a shared state the glass reads while it draws.
+        viewModelScope.launch { savedSettings.collect { s -> if (s != null) com.galeria.app.glass.GlassStyle.before = s.glassBefore } }
     }
     fun saveLens() = viewModelScope.launch { store.setLens(com.galeria.app.glass.SystemLens.config.encode()) }
     fun setTheme(t: ThemeMode) = viewModelScope.launch { store.setTheme(t) }

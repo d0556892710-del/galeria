@@ -55,10 +55,12 @@ data class AppSettings(
     /** Collections › … layout row: large tiles, small tiles (default), or rows. */
     val collectionsLarge: Boolean = false,
     val collectionsRows: Boolean = false,
+    /** Draw the glass of version 4.12 instead of the glass fitted to the iPhone (to compare). */
+    val glassBefore: Boolean = false,
 )
 
 /** The switches of the profile sheet, by name (stored as flag_<name>). */
-object Flags { const val AutoPlay = "auto_play"; const val Loop = "loop_videos"; const val Hdr = "full_hdr"; const val Ratings = "ratings"; const val Featured = "featured"; const val Holidays = "holidays"; const val Screenshots = "show_screenshots"; const val CollLarge = "coll_large"; const val CollRows = "coll_rows" }
+object Flags { const val AutoPlay = "auto_play"; const val Loop = "loop_videos"; const val Hdr = "full_hdr"; const val Ratings = "ratings"; const val Featured = "featured"; const val Holidays = "holidays"; const val Screenshots = "show_screenshots"; const val CollLarge = "coll_large"; const val CollRows = "coll_rows"; const val GlassBefore = "glass_before" }
 
 /** Collections, in iPhone's order (People & Pets left out on purpose). */
 val DefaultSections = listOf("memories", "pinned", "albums", "featured", "recent", "trips", "media", "utilities")
@@ -134,6 +136,7 @@ class SettingsStore(private val context: Context) {
         showScreenshots = this[flag(Flags.Screenshots)] ?: true,
         collectionsLarge = this[flag(Flags.CollLarge)] ?: false,
         collectionsRows = this[flag(Flags.CollRows)] ?: false,
+        glassBefore = this[flag(Flags.GlassBefore)] ?: false,
     )
 
     private fun flag(name: String) = booleanPreferencesKey("flag_$name")
