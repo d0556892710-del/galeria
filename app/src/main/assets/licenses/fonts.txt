@@ -1,7 +1,0 @@
-Photos Sans — the app's font: Inter with the Hebrew of Noto Sans Hebrew, scaled and merged.
-
-Inter — Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
-Noto Sans Hebrew — Copyright 2022 The Noto Project Authors (https://github.com/notofonts/hebrew)
-
-Both are licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).
-This modified version is distributed under the same license.
