@@ -89,6 +89,10 @@ data class GlassLook(
     val curve0: Float = 0f,
     val curve1: Float = 0f,
     val curve2: Float = 0f,
+    /** Drawn by [com.galeria.app.glass.FittedGlass], the material fitted to the iPhone recording;
+     *  the other values are its fallback (Android 12). */
+    val fitted: Boolean = false,
+    val clarity: Float = .5f,
 )
 
 /**
@@ -107,7 +111,7 @@ fun glassLook(mode: GlassMode, dark: Boolean, clarity: Float = .5f): GlassLook {
         // 166: darks lift, brights keep about half their contrast). The tint is the fallback without
         // the shader (Android 12).
         mode == GlassMode.Clear && dark -> GlassLook(Color(0xFF797979).copy(alpha = .49f), 12f, 1.25f, 1f, .18f, Color.White, .30f,
-            curve0 = .117f, curve1 = 1.05f, curve2 = -.517f)
+            curve0 = .117f, curve1 = 1.05f, curve2 = -.517f, fitted = true)
         mode == GlassMode.Tinted && !dark -> GlassLook(Color(0xFFF7F7F9).copy(alpha = .78f), 14f, 1.6f, .55f, .9f, Color.Black, .12f)
         mode == GlassMode.Tinted -> GlassLook(Color(0xFF242426).copy(alpha = .80f), 14f, 1.5f, .55f, .35f, Color.White, .35f)
         // Frosted: milky, strongly blurred glass that keeps only the colours of what is behind.
@@ -120,7 +124,7 @@ fun glassLook(mode: GlassMode, dark: Boolean, clarity: Float = .5f): GlassLook {
     val a = base.tint.alpha
     val alpha = if (c > .5f) a * (1f - (c - .5f) * 2f * .8f) else a + (.96f - a) * (.5f - c) * 2f * .85f
     val blur = base.blurDp * (1.5f - c)
-    return base.copy(tint = base.tint.copy(alpha = alpha.coerceIn(.03f, .97f)), blurDp = blur)
+    return base.copy(tint = base.tint.copy(alpha = alpha.coerceIn(.03f, .97f)), blurDp = blur, clarity = c)
 }
 
 val Inter = FontFamily(

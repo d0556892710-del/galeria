@@ -99,10 +99,6 @@ fun PageScreen(vm: AppViewModel, page: Page, actions: Actions, handle: GridHandl
         MapPage(vm, backdrop, onBack)
         return
     }
-    if (page == Page.Glass) {
-        com.galeria.app.ui.settings.GlassSettingsScreen(vm, backdrop, onBack)
-        return
-    }
     if (page.isList) {
         SectionListPage(vm, page, backdrop, onBack)
         return
@@ -277,7 +273,6 @@ fun pageTitle(page: Page): String = when (page) {
     Page.Hidden -> stringResource(R.string.hidden)
     Page.Deleted -> stringResource(R.string.recently_deleted)
     Page.Settings -> stringResource(R.string.settings)
-    Page.Glass -> stringResource(R.string.glass_lens)
     Page.AllAlbums -> stringResource(R.string.albums)
     Page.MediaTypesList -> stringResource(R.string.media_types)
     Page.UtilitiesList -> stringResource(R.string.utilities)

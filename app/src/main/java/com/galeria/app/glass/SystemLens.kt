@@ -3,10 +3,10 @@ package com.galeria.app.glass
 import com.galeria.app.glass.lens.LensConfig
 
 /**
- * The one glass config of the whole app: the tab-bar and segment lenses and the optics of every
- * glass surface read it while drawing, so a change on the Glass page shows everywhere at once.
+ * The lens values every glass surface reads: the defaults. The bubble's springs use them in both
+ * styles; the optics only in the "before" glass, in light mode and with Tinted or Frosted glass
+ * (the fitted glass has its own, see [FittedGlass]).
  */
 object SystemLens {
     val config = LensConfig()
-    @Volatile var loaded = false
 }

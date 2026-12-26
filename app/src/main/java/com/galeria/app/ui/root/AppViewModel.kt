@@ -57,7 +57,6 @@ sealed class Page(val locked: Boolean = false) {
     data object Hidden : Page(locked = true)
     data object Deleted : Page(locked = true)
     data object Settings : Page()
-    data object Glass : Page()
     // Collections section pages
     data object AllAlbums : Page()
     data object MediaTypesList : Page()
@@ -207,15 +206,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- settings ----------
     init {
-        // The glass is one shared, live config: read from disk once; after that the Glass page
-        // changes it in place (everything redraws at once) and saves it.
-        viewModelScope.launch {
-            val first = savedSettings.first { it != null }
-            if (!com.galeria.app.glass.SystemLens.loaded) {
-                com.galeria.app.glass.SystemLens.config.decode(first?.lens)
-                com.galeria.app.glass.SystemLens.loaded = true
-            }
-        }
         // Where each photo was taken (for the Map), read in the background as the library changes.
         viewModelScope.launch {
             visible.debounce(2500).collect { lib -> if (lib.isNotEmpty()) runCatching { com.galeria.app.data.Locations.scan(getApplication(), lib) } }
@@ -223,7 +213,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Before / after glass (Settings): a shared state the glass reads while it draws.
         viewModelScope.launch { savedSettings.collect { s -> if (s != null) com.galeria.app.glass.GlassStyle.before = s.glassBefore } }
     }
-    fun saveLens() = viewModelScope.launch { store.setLens(com.galeria.app.glass.SystemLens.config.encode()) }
     fun setTheme(t: ThemeMode) = viewModelScope.launch { store.setTheme(t) }
     fun setGlass(g: GlassMode) = viewModelScope.launch { store.setGlass(g) }
     fun setGlassClarity(v: Float) = viewModelScope.launch { store.setGlassClarity(v) }
@@ -331,7 +320,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Page.Duplicates -> duplicates(lib)
         Page.Hidden -> hidden
         Page.Deleted -> trashed.sortedBy { it.expiresAt }
-        Page.Settings, Page.Glass -> emptyList()
+        Page.Settings -> emptyList()
         Page.Map -> com.galeria.app.data.Locations.located.value.let { ll -> lib.filter { it.id in ll } }
     }
 

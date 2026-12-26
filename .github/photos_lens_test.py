@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Photos with the glass lens on a virtual phone (Android 13, AGSL): the tab bar at rest and held, a drag
-between tabs, Years / Months / All with its lens, and Settings › Glass & Lens with an open ⓘ. Dark and
+between tabs, Years / Months / All with its lens. Dark and
 light, English and Hebrew. Screenshots in lens_shots/, verdict in lens-photos.txt."""
 import os, re, subprocess, time, xml.etree.ElementTree as ET
 
@@ -53,7 +53,7 @@ def drag(b1, b2, name):
 def launch():
     sh(f"am force-stop {PKG}"); sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1"); time.sleep(7); tap("Cancel", "ביטול")
 
-def tour(tag, lib, col, months, settings, glass, info):
+def tour(tag, lib, col, months):
     launch(); time.sleep(1); shot(f"{tag}_01_library")
     b = find_bar(col)
     if b: hold(b, f"{tag}_02_hold_collections")
@@ -70,23 +70,12 @@ def tour(tag, lib, col, months, settings, glass, info):
     if bm:
         shot(f"{tag}_05_compact"); hold(bm, f"{tag}_06_hold_months"); shot(f"{tag}_07_months")
     else: say("no compact bar")
-    # Settings › Glass & Lens
-    launch(); tap(col); time.sleep(1.5)
-    if tap(settings):
-        for _ in range(6):
-            if tap(glass): break
-            sh("input swipe 540 1700 540 800 400"); time.sleep(1)
-        time.sleep(2); shot(f"{tag}_08_glass_page")
-        if tap(info): shot(f"{tag}_09_glass_info")
-        # Scroll through the three groups; each one's preview should stay pinned at the top.
-        for i in range(7):
-            sh("input swipe 900 1900 900 1100 700"); time.sleep(1.6); shot(f"{tag}_10_glass_scroll_{i}")
 
 adb("logcat", "-c")
 sh("cmd uimode night yes")
-tour("en_dark", "Library", "Collections", "Months", "Settings", "Glass & Lens", "What does this do?")
+tour("en_dark", "Library", "Collections", "Months")
 sh(f"cmd locale set-app-locales {PKG} --user 0 --locales he")
-tour("he_dark", "ספרייה", "אוספים", "חודשים", "הגדרות", "זכוכית ועדשה", "מה זה עושה?")
+tour("he_dark", "ספרייה", "אוספים", "חודשים")
 sh("cmd uimode night no")
 launch(); shot("he_light_01_library")
 b = find_bar("אוספים")

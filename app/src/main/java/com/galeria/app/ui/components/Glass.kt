@@ -49,6 +49,8 @@ fun GlassSurface(
     shadow: Boolean = true,
     elevation: Dp = 12.dp,
     contentAlignment: Alignment = Alignment.Center,
+    /** The bubble above this bar, if there is one: the bar lightens while it is held. */
+    lift: com.galeria.app.glass.LensLift? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val look = LocalGlass.current
@@ -57,7 +59,7 @@ fun GlassSurface(
     Box(
         modifier
             .then(if (shadow) Modifier.shadow(elevation, shape, clip = false, ambientColor = shadowColor, spotColor = shadowColor) else Modifier)
-            .liquidGlass(backdrop, shape, look, density, tint),
+            .liquidGlass(backdrop, shape, look, density, tint, lift = lift),
         contentAlignment = contentAlignment,
     ) {
         CompositionLocalProvider(LocalContentColor provides look.contentColor) { content() }

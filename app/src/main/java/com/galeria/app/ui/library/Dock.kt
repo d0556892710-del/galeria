@@ -54,7 +54,11 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import com.galeria.app.glass.FittedGlass
+import com.galeria.app.glass.GlassStyle
+import com.galeria.app.glass.LensLift
 import com.galeria.app.glass.SystemLens
+import com.galeria.app.glass.swellWith
 import com.galeria.app.glass.lens.LayerRecorder
 import com.galeria.app.glass.lens.LensSelector
 import com.galeria.app.glass.lens.lensColors
@@ -120,10 +124,13 @@ fun Dock(
             // The bar's glass is recorded so the lens can show it under the glass; the tabs and the
             // lens are drawn over it by the LensSelector (never inside the glass, or it would see itself).
             val barRec = remember { LayerRecorder() }
+            val barLift = remember { LensLift() }
             if (tabsW > .5.dp) Box(Modifier.width(tabsW).height(tabsH)) {
-                GlassSurface(backdrop, Modifier.fillMaxSize().recordInto(barRec), RoundedCornerShape(50)) {
+                GlassSurface(backdrop, Modifier.fillMaxSize().swellWith(barLift, FittedGlass.BAR_GROW).recordInto(barRec), RoundedCornerShape(50), lift = barLift) {
                     if (shrink > .01f) {
                         val label = stringResource(R.string.show_tab_bar)
+                        // Over the photos iPhone's blue takes their light and turns cyan, as in the bubble.
+                        val iconBlue = if (p.dark && !GlassStyle.before && tab == Tab.Library && zoom == Zoom.All) Color(0xFF4ACDE8) else p.blue
                         Box(
                             Modifier
                                 .fillMaxSize()
@@ -132,7 +139,7 @@ fun Dock(
                                 .semantics { contentDescription = label },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(if (tab == Tab.Library) Sym.library else Sym.collections, null, Modifier.size(width = 26.dp, height = 23.dp), tint = p.blue)
+                            Icon(if (tab == Tab.Library) Sym.library else Sym.collections, null, Modifier.size(width = 26.dp, height = 23.dp), tint = iconBlue)
                         }
                     }
                 }
@@ -142,6 +149,7 @@ fun Dock(
                         selected = if (tab == Tab.Library) 0 else 1,
                         onSelect = { onTab(if (it == 0) Tab.Library else Tab.Collections) },
                         modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - shrink },
+                        lift = barLift,
                     )
                 }
             }
@@ -151,13 +159,14 @@ fun Dock(
                 val a = compactP * (1f - searchP)
                 if (a > .01f && accW > 40.dp) {
                     val segRec = remember { LayerRecorder() }
+                    val segLift = remember { LensLift() }
                     Box(
                         Modifier
                             .fillMaxSize()
                             .graphicsLayer { alpha = a; val s = .6f + .4f * a; scaleX = s; scaleY = s },
                     ) {
-                        GlassSurface(backdrop, Modifier.fillMaxSize().recordInto(segRec), RoundedCornerShape(50)) {}
-                        ZoomSegments(zoom, onZoom, backdrop, segRec)
+                        GlassSurface(backdrop, Modifier.fillMaxSize().swellWith(segLift, FittedGlass.SEGMENT_GROW).recordInto(segRec), RoundedCornerShape(50), lift = segLift) {}
+                        ZoomSegments(zoom, onZoom, backdrop, segRec, segLift)
                     }
                 }
             }
@@ -194,7 +203,6 @@ fun Dock(
 
 /**
  * Library | Collections with the glass lens, drawn over a bar whose glass is recorded in [glass].
- * Also used live on the Glass settings page.
  */
 @Composable
 fun LibraryTabsLens(
@@ -203,7 +211,7 @@ fun LibraryTabsLens(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    holdLifted: Boolean = false,
+    lift: LensLift? = null,
 ) {
     val p = LocalPalette.current
     val libLabel = stringResource(R.string.tab_library)
@@ -231,7 +239,7 @@ fun LibraryTabsLens(
         inset = 4.dp,
         under = under,
         subscribe = subscribe,
-        holdLifted = holdLifted,
+        lift = lift,
     ) { i, c, _, inLens ->
         // Icon over label, as the tabs always were: a 27 × 24 dp icon box, 1 dp gap.
         val tint = if (inLens) colors.accent else colors.glyph
@@ -251,7 +259,7 @@ fun LibraryTabsLens(
 }
 
 @Composable
-private fun ZoomSegments(zoom: Zoom, onZoom: (Zoom) -> Unit, backdrop: Backdrop?, glass: LayerRecorder) {
+private fun ZoomSegments(zoom: Zoom, onZoom: (Zoom) -> Unit, backdrop: Backdrop?, glass: LayerRecorder, lift: LensLift) {
     val p = LocalPalette.current
     val order = listOf(Zoom.Years, Zoom.Months, Zoom.All)
     val labels = order.map { z ->
@@ -269,7 +277,7 @@ private fun ZoomSegments(zoom: Zoom, onZoom: (Zoom) -> Unit, backdrop: Backdrop?
     val medium = remember(labels, measurer) { labels.map { measurer.measure(it, segStyle.copy(fontWeight = FontWeight.Medium)) } }
     val semi = remember(labels, measurer) { labels.map { measurer.measure(it, segStyle.copy(fontWeight = FontWeight.SemiBold)) } }
     // The selected word stays the label colour (only its weight changes), as on iPhone.
-    val colors = lensColors(p.dark, p.label, p.label)
+    val colors = lensColors(p.dark, p.label, p.label).copy(ink = p.label)
     val under = remember(backdrop, glass, p.background) { lensUnder(backdrop, glass, p.background) }
     val subscribe = remember(backdrop) { lensSubscribe(backdrop) }
     LensSelector(
@@ -280,9 +288,12 @@ private fun ZoomSegments(zoom: Zoom, onZoom: (Zoom) -> Unit, backdrop: Backdrop?
         colors = colors,
         labels = labels,
         modifier = Modifier.fillMaxSize(),
-        inset = 3.dp,
+        inset = if (GlassStyle.before) 3.dp else 4.3.dp,
         under = under,
         subscribe = subscribe,
+        lift = lift,
+        heldW = FittedGlass.HELD_W_SEGMENT,
+        grow = FittedGlass.SEGMENT_GROW,
     ) { i, c, _, inLens ->
         val t = if (inLens) semi[i] else medium[i]
         drawText(t, color = p.label, topLeft = Offset(c.x - t.size.width / 2f, c.y - t.size.height / 2f))

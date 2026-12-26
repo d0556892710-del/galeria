@@ -28,8 +28,15 @@ sh(f"input swipe {W//2} {int(H*.62)} {W//2} {int(H*.45)} 2200"); shot("scroll_re
 # hold the tab bar (the lens lifts) over photos, then let go
 tx, ty = int(W * .72), int(H * .915)
 sh(f"input motionevent DOWN {tx} {ty}"); time.sleep(.5); shot("lens_held", wait=.2)
-sh(f"input motionevent UP {tx} {ty}"); time.sleep(1)
+# the bubble carried between the tabs: halfway, then three quarters of the way
+for k, name in ((.78, "lens_between"), (.66, "lens_edge"), (.60, "lens_other")):
+    sh(f"input motionevent MOVE {int(W * k)} {ty}"); shot(name, wait=1.2)
+sh(f"input motionevent UP {int(W * .60)} {ty}"); time.sleep(2); sh(f"input tap {int(W * .80)} {ty}"); time.sleep(3)
 sh(f"input swipe {W//2} {int(H*.30)} {W//2} {int(H*.72)} 600"); shot("library_compact", wait=1.8)   # older photos: compact bar
+cy = int(H * .9396)
+sh(f"input motionevent DOWN {int(W*.36)} {cy}"); time.sleep(.6); shot("segment_held", wait=1)
+sh(f"input motionevent MOVE {int(W*.42)} {cy}"); shot("segment_between", wait=1.2)
+sh(f"input motionevent MOVE {int(W*.32)} {cy}"); time.sleep(.8); sh(f"input motionevent UP {int(W*.32)} {cy}"); time.sleep(3)
 # Months and Years (the compact bar's segments: Years · Months · All, right to left)
 cy = int(H * .9396)
 sh(f"input tap {int(W*.50)} {cy}"); shot("months", wait=2.2)
@@ -48,6 +55,7 @@ sh(f"input tap {int(W*.12)} {ty}"); shot("search_bar", wait=2.5)
 sh("input keyevent KEYCODE_BACK"); time.sleep(.8); sh("input keyevent KEYCODE_BACK"); time.sleep(1.5)
 sh(f"input tap {int(W*.13)} {int(H*.075)}"); time.sleep(1.5)          # Select (top corner)
 sh(f"input tap {int(W*.5)} {int(H*.5)}"); sh(f"input tap {int(W*.83)} {int(H*.5)}"); shot("select_bar", wait=1.5)
+sh("input keyevent KEYCODE_BACK"); time.sleep(1); launch(); sh(f"input tap {int(W*.31)} {int(H*.075)}"); shot("menu", wait=2)
 say("RESULT: DONE")
 
 # ---- the "before" glass (Settings › Glass style › Before), for the side-by-side ----

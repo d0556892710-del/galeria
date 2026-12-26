@@ -182,7 +182,8 @@ fun Modifier.liquidGlass(
     density: Float,
     tint: Color? = null,
     highlight: Float = 1f,
-): Modifier = this.graphicsLayer().then(GlassElement(backdrop, shape, look, density, tint, highlight))
+    lift: LensLift? = null,
+): Modifier = this.graphicsLayer().then(GlassElement(backdrop, shape, look, density, tint, highlight, lift))
 
 private data class GlassElement(
     val backdrop: Backdrop?,
@@ -191,10 +192,11 @@ private data class GlassElement(
     val density: Float,
     val tint: Color?,
     val highlight: Float,
+    val lift: LensLift?,
 ) : ModifierNodeElement<GlassNode>() {
-    override fun create() = GlassNode(backdrop, shape, look, density, tint, highlight)
+    override fun create() = GlassNode(backdrop, shape, look, density, tint, highlight, lift)
     override fun update(node: GlassNode) {
-        node.update(backdrop, shape, look, density, tint, highlight)
+        node.update(backdrop, shape, look, density, tint, highlight, lift)
     }
     override fun InspectorInfo.inspectableProperties() { name = "liquidGlass" }
 }
@@ -206,23 +208,25 @@ private class GlassNode(
     var density: Float,
     var tint: Color?,
     var highlight: Float,
+    var lift: LensLift?,
 ) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
     private var effectLayer: GraphicsLayer? = null
     private var pos = Offset.Zero
     private var rootW = 0f
     private var shader: Any? = null
     private var lensShader: Any? = null
+    private var fit: FittedGlass.Surface? = null
     private var effectKey: Any? = null
     private var effectAdaptive = false
     private var effect: androidx.compose.ui.graphics.RenderEffect? = null
     private val listener: () -> Unit = { if (isAttached) invalidateDraw() }
 
-    fun update(b: Backdrop?, s: Shape, l: GlassLook, d: Float, t: Color?, h: Float) {
+    fun update(b: Backdrop?, s: Shape, l: GlassLook, d: Float, t: Color?, h: Float, up: LensLift?) {
         if (b !== backdrop) {
             backdrop?.remove(listener); backdrop = b
             if (isAttached) b?.add(listener)
         }
-        shape = s; look = l; density = d; tint = t; highlight = h
+        shape = s; look = l; density = d; tint = t; highlight = h; lift = up
         invalidateDraw()
     }
 
@@ -257,6 +261,14 @@ private class GlassNode(
         val l = look
         // Read here, so switching the glass style in Settings redraws every surface.
         val before = GlassStyle.before
+        if (l.fitted && !before && tint == null && src != null && el != null && Build.VERSION.SDK_INT >= 33 && FittedGlass.available) {
+            val f = fit ?: FittedGlass.Surface().also { fit = it }
+            if (f.ok) {
+                fitted(f, l, src, el, radius)
+                drawContent()
+                return
+            }
+        }
         clipPath(path) {
             if (src != null && el != null && GlassFx.supported) {
                 val blurPx = l.blurDp * density
@@ -328,6 +340,29 @@ private class GlassNode(
             if (before) drawOutline(outline, color = Color.White.copy(alpha = .10f * highlight), style = Stroke(width = 9f * density))
         }
         drawContent()
+    }
+
+    /** The iPhone material: the shader draws the whole surface, its edge and its rim (no clip, no stroke). */
+    @RequiresApi(33)
+    private fun ContentDrawScope.fitted(f: FittedGlass.Surface, l: GlassLook, src: GraphicsLayer, el: GraphicsLayer, radius: Float) {
+        val w = size.width
+        val h = size.height
+        val capsule = radius >= min(w, h) / 2f - 1f && w >= h - 1.5f
+        val round = if (capsule) (1f - (w - h) / (.5f * h)).coerceIn(0f, 1f) else 0f
+        val up = ((lift?.value ?: 0f).coerceIn(0f, 1f) * 40f).roundToInt() / 40f
+        val pad = (FittedGlass.heavySigmaPx(density, l.clarity) * 2.4f).roundToInt()
+        val key = listOf(w, h, radius, l, density, round, capsule, up)
+        if (key != effectKey || effect == null) {
+            effect = FittedGlass.surface(f, l, w, h, pad.toFloat(), radius, density, round, !capsule, up).asComposeRenderEffect()
+            effectKey = key
+        }
+        if (el.renderEffect !== effect) el.renderEffect = effect
+        el.topLeft = IntOffset(-pad, -pad)
+        val b = backdrop!!
+        el.record(IntSize(w.roundToInt() + pad * 2, h.roundToInt() + pad * 2)) {
+            translate(b.origin.x - pos.x + pad, b.origin.y - pos.y + pad) { drawLayer(src) }
+        }
+        drawLayer(el)
     }
 }
 

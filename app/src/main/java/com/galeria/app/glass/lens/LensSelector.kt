@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -56,6 +58,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.galeria.app.glass.FittedGlass
+import com.galeria.app.glass.LensLift
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -76,6 +80,10 @@ data class LensColors(
      *  it (0 = a fixed [pill] tint, which is also the fallback without the shader). */
     val pillAmp: Float = 0f,
     val pillPow: Float = 0f,
+    /** With the fitted glass: the selected item in one colour, or null = iPhone's vibrant blue. */
+    val ink: Color? = null,
+    /** With the fitted glass: a plain resting tint instead of iPhone's dark-mode selection. */
+    val flat: Color? = null,
 )
 
 /** iPhone's values, measured from iOS 26 Photos screenshots. */
@@ -87,7 +95,7 @@ fun lensColors(dark: Boolean, accent: Color, glyph: Color): LensColors =
     // reads 57 (over a dark card) and by ~27% where it reads ~135 (over photos, fitted against the
     // photos once scrolled out from under the bar): it keeps .89 × brightness^(1/3) of it.
     else if (dark) LensColors(glyph, accent, Color.Black.copy(alpha = .365f), 1f, Color.White.copy(alpha = .06f), pillAmp = .89f, pillPow = 1f / 3f)
-    else LensColors(glyph, accent, Color.Black.copy(alpha = .075f), .6f, Color.Black.copy(alpha = .035f))
+    else LensColors(glyph, accent, Color.Black.copy(alpha = .075f), .6f, Color.Black.copy(alpha = .035f), ink = accent, flat = Color.Black.copy(alpha = .075f))
 
 /**
  * How much of the lens optics the resting pill keeps: clear glass shows its rim, a little bending
@@ -105,6 +113,9 @@ internal fun restClear(cfg: LensConfig): Boolean = com.galeria.app.glass.GlassSt
 class LayerRecorder {
     var layer: GraphicsLayer? = null
         internal set
+    /** Where it was drawn, in the window. */
+    var origin: Offset = Offset.Zero
+        internal set
 }
 
 fun Modifier.recordInto(r: LayerRecorder): Modifier = this.then(RecordElement(r))
@@ -115,8 +126,9 @@ private data class RecordElement(val r: LayerRecorder) : ModifierNodeElement<Rec
     override fun InspectorInfo.inspectableProperties() { name = "recordInto" }
 }
 
-private class RecordNode(var r: LayerRecorder) : Modifier.Node(), DrawModifierNode {
+private class RecordNode(var r: LayerRecorder) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
     var layer: GraphicsLayer? = null
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) { r.origin = coordinates.positionInRoot() }
     override fun onAttach() {
         layer = requireGraphicsContext().createGraphicsLayer().also { r.layer = it }
     }
@@ -158,6 +170,11 @@ fun LensSelector(
     subscribe: ((() -> Unit) -> (() -> Unit))? = null,
     /** Keep the lens lifted without a finger (to show the bubble while its values change). */
     holdLifted: Boolean = false,
+    /** Told how far the bubble is lifted, so the bar under it can swell with it. */
+    lift: LensLift? = null,
+    /** The held bubble's width in items, and how much the bar and its items swell (fitted glass). */
+    heldW: Float = FittedGlass.HELD_W,
+    grow: Float = FittedGlass.BAR_GROW,
     drawItem: DrawScope.(index: Int, center: Offset, itemSize: Size, inLens: Boolean) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -188,6 +205,7 @@ fun LensSelector(
                 val dt = if (last == 0L) 1f / 120f else ((now - last) / 1e9f).coerceIn(0f, .05f)
                 last = now
                 motion.step(dt)
+                if (lift != null && lift.value != motion.lift) lift.value = motion.lift
             }
         }
     }
@@ -201,7 +219,7 @@ fun LensSelector(
                 motion.layout(c, itemW, density.density)
             }
             .graphicsLayer()
-            .then(LensElement(motion, config, colors, count, insetPx, rtl, under, subscribe, drawItem))
+            .then(LensElement(motion, config, colors, count, insetPx, rtl, under, subscribe, heldW, grow, drawItem))
             .pointerInput(motion) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -249,6 +267,8 @@ private data class LensElement(
     val rtl: Boolean,
     val under: (DrawScope.(Offset, Float) -> Unit)?,
     val subscribe: ((() -> Unit) -> (() -> Unit))?,
+    val heldW: Float,
+    val grow: Float,
     val drawItem: DrawScope.(Int, Offset, Size, Boolean) -> Unit,
 ) : ModifierNodeElement<LensNode>() {
     override fun create() = LensNode(this)
@@ -261,6 +281,7 @@ private class LensNode(var e: LensElement) : Modifier.Node(), DrawModifierNode, 
     private var glyphL: GraphicsLayer? = null
     private var glassSh: Any? = null
     private var glyphSh: Any? = null
+    private var fitSh: Any? = null
     private var origin = Offset.Zero
     private var unsubscribe: (() -> Unit)? = null
     private val p = LensParams()
@@ -280,6 +301,7 @@ private class LensNode(var e: LensElement) : Modifier.Node(), DrawModifierNode, 
         glyphL = g.createGraphicsLayer().also { it.clip = true }
         glassSh = LensFx.newShader()
         glyphSh = LensFx.newShader()
+        fitSh = FittedGlass.newLens()
         unsubscribe = e.subscribe?.invoke(listener)
     }
 
@@ -311,6 +333,54 @@ private class LensNode(var e: LensElement) : Modifier.Node(), DrawModifierNode, 
 
     private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
 
+    /** The items around the bar's centre, [grow] times their distance from it and [zoom] times their size. */
+    private fun DrawScope.itemsScaled(inLens: Boolean, w: Float, h: Float, grow: Float, zoom: Float) {
+        val itemSize = Size((w - 2f * e.inset) / e.count, h - 2f * e.inset)
+        for (i in 0 until e.count) {
+            val c = Offset(w / 2f + (center(i, w) - w / 2f) * grow, h / 2f)
+            scale(zoom, zoom, c) { e.drawItem(this, i, c, itemSize, inLens) }
+        }
+    }
+
+    /** iPhone's bubble (see [FittedGlass]): one pass over a layer holding the page above and the items below. */
+    @androidx.annotation.RequiresApi(33)
+    private fun ContentDrawScope.fitted(sh: Any, layer: GraphicsLayer, under: DrawScope.(Offset, Float) -> Unit) {
+        val m = e.motion
+        val w = size.width
+        val h = size.height
+        val itemW = (w - 2f * e.inset) / e.count
+        val lift = m.lift.coerceIn(-.2f, 1.25f)
+        val lift01 = lift.coerceIn(0f, 1f)
+        val g = 1f + (e.grow - 1f) * lift
+        itemsScaled(false, w, h, g, g)
+
+        // At rest one item, inset in the bar; held, larger than the bar and flatter while it moves.
+        val hw = lerp(itemW, itemW * e.heldW, lift) / 2f
+        val hh = lerp(h - 2f * e.inset, h * FittedGlass.HELD_H, lift) / 2f * (1f + m.squash * lift01)
+        val cx = w / 2f + (m.x - w / 2f) * lerp(1f, e.grow, lift01)
+        val cy = h / 2f
+        val margin = 18f * density
+        val left = floor(cx - hw - margin)
+        val top = floor(cy - hh - margin)
+        val lw = ceil(2f * (hw + margin)).toInt() + 1
+        val lh = ceil(2f * (hh + margin)).toInt() + 1
+        fun rgba(c: Color) = floatArrayOf(c.red, c.green, c.blue, c.alpha)
+        layer.renderEffect = FittedGlass.lens(
+            sh, lw.toFloat(), lh.toFloat(), cx - left, cy - top, hw, hh, density, lift01,
+            e.colors.ink?.let(::rgba), e.colors.flat?.let(::rgba),
+        ).asComposeRenderEffect()
+        val dens = Density(density, fontScale)
+        layer.record(dens, layoutDirection, IntSize(lw, lh * 2)) {
+            clipRect(0f, 0f, lw.toFloat(), lh.toFloat()) {
+                translate(-left, -top) { under(this, origin, lift01) }
+            }
+            clipRect(0f, lh.toFloat(), lw.toFloat(), lh * 2f) {
+                translate(-left, lh - top) { itemsScaled(true, w, h, g, lerp(1f, e.grow * FittedGlass.GLYPH, lift)) }
+            }
+        }
+        translate(left, top) { drawLayer(layer) }
+    }
+
     override fun ContentDrawScope.draw() {
         drawContent()
         if (size.width < 1f || size.height < 1f) return
@@ -321,6 +391,13 @@ private class LensNode(var e: LensElement) : Modifier.Node(), DrawModifierNode, 
         val w = size.width
         val h = size.height
         val itemW = (w - 2f * e.inset) / e.count
+        val fit = fitSh
+        val gl = glassL
+        val un = e.under
+        if (!com.galeria.app.glass.GlassStyle.before && Build.VERSION.SDK_INT >= 33 && fit != null && gl != null && un != null) {
+            fitted(fit, gl, un)
+            return
+        }
 
         // Everything outside the lens, in the normal colour.
         items(false, w, h)

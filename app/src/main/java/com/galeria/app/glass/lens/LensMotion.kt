@@ -25,12 +25,17 @@ class LensMotion(private val cfg: LensConfig) {
     var x by mutableFloatStateOf(0f); private set
     var lift by mutableFloatStateOf(0f); private set
     var stretch by mutableFloatStateOf(0f); private set
+    /** iPhone's bubble gets lower while it moves fast and springs taller as it stops: height x (1 + squash). */
+    var squash by mutableFloatStateOf(0f); private set
     var selected by mutableIntStateOf(0); private set
 
     var pressed = false; private set
     private var vx = 0f
     private var vLift = 0f
     private var vStretch = 0f
+    private var sqU = 0f
+    private var sqY = 0f
+    private var sqV = 0f
     private var targetX = 0f
     private var dragX = 0f
     private var hold = 0f
@@ -133,6 +138,8 @@ class LensMotion(private val cfg: LensConfig) {
     private fun liftTarget(cx: Float): Float =
         if (holdLift || (cfg.enabled && (pressed || hold > 0f || abs(cx - targetX) > itemW * .14f))) 1f else 0f
 
+    private fun lt0(cx: Float) = liftTarget(cx) == 0f
+
     fun step(frameSeconds: Float) {
         val dt = frameSeconds * cfg.timeScale
         if (dt <= 0f) return
@@ -161,7 +168,14 @@ class LensMotion(private val cfg: LensConfig) {
             val st = (vx / density / 900f).coerceIn(-1f, 1f) * stretchAmt
             vStretch += (-420f * (cs - st) - 2f * .42f * sqrt(420f) * vStretch) * h
             cs += vStretch * h
+
+            // Fitted to the recording: the speed (dp/s), 0.12 s late, drives a 1.5 Hz spring.
+            sqU += (abs(vx) / density - sqU) * (h / .12f)
+            sqV += (88.83f * (sqU - sqY) - 5.655f * sqV) * h
+            sqY += sqV * h
         }
+        if (cl <= .002f && lt0(cx)) { sqU = 0f; sqY = 0f; sqV = 0f }
+        squash = (-1.175e-4f * sqY - 4.81e-5f * sqV).coerceIn(-.145f, .09f)
         if (!pressed && hold <= 0f && abs(cx - targetX) < .25f && abs(vx) < 2f) {
             cx = targetX; vx = 0f
         }

@@ -41,8 +41,6 @@ data class AppSettings(
     /** Collections: the order of the sections, and which ones are hidden ("Customize & Reorder"). */
     val sections: List<String> = DefaultSections,
     val sectionsHidden: Set<String> = emptySet(),
-    /** The glass lens and the glass on every surface (LensConfig.encode); null = defaults. */
-    val lens: String? = null,
     /** The iPhone's profile sheet ("View Options", "Featured"…). */
     val autoPlay: Boolean = true,
     val loopVideos: Boolean = true,
@@ -101,7 +99,6 @@ class SettingsStore(private val context: Context) {
         val scrollerLeft = booleanPreferencesKey("scroller_on_left")
         val sections = stringPreferencesKey("sections")
         val sectionsHidden = stringSetPreferencesKey("sections_hidden")
-        val lens = stringPreferencesKey("glass_lens")
     }
 
     val flow: Flow<AppSettings> = context.store.data.map { p -> p.toSettings() }
@@ -127,7 +124,6 @@ class SettingsStore(private val context: Context) {
         pinned = (this[K.pinned]?.split(',')?.filter { it.isNotBlank() } ?: DefaultPinned).distinct(),
         sections = normalizeSections(this[K.sections]?.split(',')?.filter { it.isNotBlank() } ?: DefaultSections),
         sectionsHidden = (this[K.sectionsHidden] ?: emptySet()).filter { it in DefaultSections }.toSet(),
-        lens = this[K.lens],
         autoPlay = this[flag(Flags.AutoPlay)] ?: true,
         loopVideos = this[flag(Flags.Loop)] ?: true,
         fullHdr = this[flag(Flags.Hdr)] ?: true,
@@ -159,7 +155,6 @@ class SettingsStore(private val context: Context) {
         p[K.edited] = cur
     }
 
-    suspend fun setLens(v: String) = context.store.edit { it[K.lens] = v }
     suspend fun setShrinkDown(v: Boolean) = context.store.edit { it[K.shrinkDown] = v }
     suspend fun setScrollerLeft(v: Boolean) = context.store.edit { it[K.scrollerLeft] = v }
     suspend fun setNewestFirst(v: Boolean) = context.store.edit { it[K.newestFirst] = v }

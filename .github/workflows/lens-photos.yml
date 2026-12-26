@@ -1,6 +1,6 @@
 name: Photos glass lens shots
 
-# Screenshots of the glass lens inside Photos (tab bar, Years / Months / All, Settings › Glass & Lens)
+# Screenshots of the glass lens inside Photos (tab bar, Years / Months / All)
 # on a virtual phone, to compare with the iPhone. It does not publish anything.
 on:
   push:
@@ -8,7 +8,6 @@ on:
     paths:
       - 'app/src/main/java/com/galeria/app/glass/**'
       - 'app/src/main/java/com/galeria/app/ui/library/Dock.kt'
-      - 'app/src/main/java/com/galeria/app/ui/settings/GlassSettingsScreen.kt'
       - '.github/photos_lens_test.py'
       - '.github/workflows/lens-photos.yml'
   workflow_dispatch:
