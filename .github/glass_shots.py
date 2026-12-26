@@ -13,18 +13,24 @@ n = [0]
 def shot(name, wait=1.2):
     time.sleep(wait); n[0] += 1
     open(f"{OUT}/{n[0]:02d}_{name}.png", "wb").write(adb("exec-out", "screencap", "-p")); say("shot", name)
+def drag(x, y0, y1, steps=6, gap=.35):
+    """A finger drag as separate events: on this slow emulator `input swipe` can arrive as a tap."""
+    sh(f"input motionevent DOWN {int(x)} {int(y0)}"); time.sleep(gap)
+    for i in range(1, steps + 1):
+        sh(f"input motionevent MOVE {int(x)} {int(y0 + (y1 - y0) * i / steps)}"); time.sleep(gap)
+    sh(f"input motionevent UP {int(x)} {int(y1)}"); time.sleep(1.5)
 def launch():
     sh(f"am force-stop {PKG}"); sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1"); time.sleep(7)
 sh("cmd uimode night yes")
 launch(); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales he"); launch()
 W, H = [int(v) for v in re.search(r"(\d+)x(\d+)", sh("wm size")).groups()]
 # Into older photos (the bar shrinks), then back a little (it grows again): the bar sits over photos.
-sh(f"input swipe {W//2} {int(H*.35)} {W//2} {int(H*.70)} 1800"); time.sleep(1.2)
-sh(f"input swipe {W//2} {int(H*.62)} {W//2} {int(H*.48)} 900"); time.sleep(1.5)
+drag(W//2, int(H*.35), int(H*.70)); time.sleep(1.2)
+drag(W//2, int(H*.62), int(H*.48)); time.sleep(1.5)
 shot("library_bar", wait=1.5)
 # A slow drag (no fling) moves the photos up by exactly the finger's travel: what was under the glass
 # in the last shot is now in the open, so the glass can be measured against what is behind it.
-sh(f"input swipe {W//2} {int(H*.62)} {W//2} {int(H*.45)} 2200"); shot("scroll_ref", wait=1.5)
+drag(W//2, int(H*.62), int(H*.45)); shot("scroll_ref", wait=1.5)
 # hold the tab bar (the lens lifts) over photos, then let go
 tx, ty = int(W * .72), int(H * .915)
 sh(f"input motionevent DOWN {tx} {ty}"); time.sleep(.5); shot("lens_held", wait=.2)
@@ -32,7 +38,7 @@ sh(f"input motionevent DOWN {tx} {ty}"); time.sleep(.5); shot("lens_held", wait=
 for k, name in ((.78, "lens_between"), (.66, "lens_edge"), (.60, "lens_other")):
     sh(f"input motionevent MOVE {int(W * k)} {ty}"); shot(name, wait=1.2)
 sh(f"input motionevent UP {int(W * .60)} {ty}"); time.sleep(2); sh(f"input tap {int(W * .80)} {ty}"); time.sleep(3)
-sh(f"input swipe {W//2} {int(H*.30)} {W//2} {int(H*.72)} 600"); shot("library_compact", wait=1.8)   # older photos: compact bar
+drag(W//2, int(H*.30), int(H*.72)); shot("library_compact", wait=1.8)   # older photos: compact bar
 cy = int(H * .9396)
 sh(f"input motionevent DOWN {int(W*.36)} {cy}"); time.sleep(.6); shot("segment_held", wait=1)
 sh(f"input motionevent MOVE {int(W*.42)} {cy}"); shot("segment_between", wait=1.2)
@@ -42,7 +48,7 @@ cy = int(H * .9396)
 sh(f"input tap {int(W*.50)} {cy}"); shot("months", wait=2.2)
 sh(f"input tap {int(W*.68)} {cy}"); shot("years", wait=2.2)
 sh(f"input tap {int(W*.32)} {cy}"); time.sleep(2)
-sh(f"input swipe {W//2} {int(H*.60)} {W//2} {int(H*.50)} 600"); time.sleep(1.5)                    # grows back
+drag(W//2, int(H*.60), int(H*.50)); time.sleep(1.5)                    # grows back
 sh(f"input tap {int(W*.58)} {ty}"); shot("collections_bar", wait=2.5)
 shot("collections_bar_late", wait=3)   # the lens must have landed by now
 # How fast the emulator draws (slow frames slow the lens down, it runs on frame time)

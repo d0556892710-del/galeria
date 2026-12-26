@@ -142,10 +142,11 @@ half4 main(float2 xy) {
 private const val TONE_FIT = """
 uniform shader content;
 uniform float4 k;     // L, L*L, chroma, constant
+uniform float dip;    // a little darker over the black page, as measured there
 half4 main(float2 xy) {
     float3 c = float4(content.eval(xy)).rgb;   // nothing recorded = the black page
     float L = dot(c, float3(0.2126, 0.7152, 0.0722));
-    return half4(float4(clamp(k.x * L + k.y * L * L + k.z * (c - L) + k.w, 0.0, 1.0), 1.0));
+    return half4(float4(clamp(k.x * L + k.y * L * L + k.z * (c - L) + k.w - dip * exp(-L * L / 0.0064), 0.0, 1.0), 1.0));
 }
 """
 
@@ -272,9 +273,10 @@ object FittedGlass {
     }
 
     @RequiresApi(33)
-    private fun tone(sh: Any?, k: FloatArray, input: RenderEffect): RenderEffect {
+    private fun tone(sh: Any?, k: FloatArray, input: RenderEffect, dip: Float = 0f): RenderEffect {
         val s = sh as RuntimeShader
         s.setFloatUniform("k", k)
+        s.setFloatUniform("dip", dip)
         return RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(s, "content"), input)
     }
 
@@ -299,7 +301,7 @@ object FittedGlass {
             val t = (.5f - c) * 1.6f
             a = mix(a, FloatArray(4), t); b = mix(b, floatArrayOf(.12f, 0f, .25f, .16f), t)
         }
-        val heavy = tone(s.heavy, b, blur(heavySigmaPx(density, c)))
+        val heavy = tone(s.heavy, b, blur(heavySigmaPx(density, c)), if (panel) 0f else .023f * (1f - round))
         val body = if (panel && c <= .505f) heavy
         else RenderEffect.createBlendModeEffect(heavy, tone(s.sharp, a, blur(density / UNIT)), BlendMode.PLUS)
         val g = s.shape as RuntimeShader
