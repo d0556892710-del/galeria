@@ -1,0 +1,47 @@
+name: Install the released APK
+
+# Installs the published files themselves (4.13, then 4.14 over it, then 4.14 on a clean phone).
+on:
+  push:
+    branches: [ install-test ]
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 35, 36]
+    steps:
+      - name: The released files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download v4.13 -R ${{ github.repository }} -p Photos-4.13.apk
+          gh release download v4.14 -R ${{ github.repository }} -p Photos.apk
+          sha256sum *.apk
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/apksigner verify -v --min-sdk-version 30 Photos.apk | head -12
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          disk-size: 6G
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: |
+            adb shell getprop ro.product.cpu.abilist
+            echo "T1 4.13 clean:"; adb install Photos-4.13.apk || true
+            echo "T2 4.14 over it:"; adb install -r Photos.apk || true
+            adb shell dumpsys package com.galeria.app | grep -m2 -E "versionCode|versionName" || true
+            echo "T3 uninstall:"; adb uninstall com.galeria.app || true
+            echo "T4 4.14 clean:"; adb install Photos.apk || true
+            adb shell dumpsys package com.galeria.app | grep -m2 -E "versionCode|versionName" || true
+            adb logcat -d | grep -iE "INSTALL_FAILED|PackageManager.*galeria|PackageInstaller.*fail" | tail -15 || true
