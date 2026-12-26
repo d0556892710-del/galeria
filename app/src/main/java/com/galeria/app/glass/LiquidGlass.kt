@@ -259,12 +259,10 @@ private class GlassNode(
         val src = backdrop?.layer
         val el = effectLayer
         val l = look
-        // Read here, so switching the glass style in Settings redraws every surface.
-        val before = GlassStyle.before
-        if (l.fitted && !before && tint == null && src != null && el != null && Build.VERSION.SDK_INT >= 33 && FittedGlass.available) {
+        if (l.fitted && tint == null && src != null && el != null && Build.VERSION.SDK_INT >= 33 && FittedGlass.available) {
             val f = fit ?: FittedGlass.Surface().also { fit = it }
             if (f.ok) {
-                fitted(f, l, src, el, radius)
+                fitted(f, src, el, radius)
                 drawContent()
                 return
             }
@@ -283,7 +281,7 @@ private class GlassNode(
                 // iPhone's tone curve is applied by the shader, in place of the tint.
                 val adaptive = lensOn && tint == null && l.curve1 > 0f
                 val key = listOf(
-                    size.width.roundToInt(), size.height.roundToInt(), radius.roundToInt(), l, density, lensOn, adaptive, before,
+                    size.width.roundToInt(), size.height.roundToInt(), radius.roundToInt(), l, density, lensOn, adaptive,
                     if (lensOn) listOf(sys.surfRefr.value, sys.surfBand.value, sys.surfDisp.value, sys.surfSpec.value, (angle * 50f).roundToInt()) else null,
                 )
                 if (key != effectKey || effect == null) {
@@ -333,27 +331,25 @@ private class GlassNode(
                     .68f to Color.White.copy(alpha = a * .14f), 1f to Color.White.copy(alpha = a * .7f),
                     start = Offset.Zero, end = Offset(w, h),
                 ),
-                // iPhone's rim is a hairline, barely lighter than the glass (no wide glowing band);
-                // version 4.12 had a wider rim and a soft glow around it.
-                style = Stroke(width = (if (before) 2.2f else 1.3f) * density),
+                // iPhone's rim is a hairline, barely lighter than the glass.
+                style = Stroke(width = 1.3f * density),
             )
-            if (before) drawOutline(outline, color = Color.White.copy(alpha = .10f * highlight), style = Stroke(width = 9f * density))
         }
         drawContent()
     }
 
     /** The iPhone material: the shader draws the whole surface, its edge and its rim (no clip, no stroke). */
     @RequiresApi(33)
-    private fun ContentDrawScope.fitted(f: FittedGlass.Surface, l: GlassLook, src: GraphicsLayer, el: GraphicsLayer, radius: Float) {
+    private fun ContentDrawScope.fitted(f: FittedGlass.Surface, src: GraphicsLayer, el: GraphicsLayer, radius: Float) {
         val w = size.width
         val h = size.height
         val capsule = radius >= min(w, h) / 2f - 1f && w >= h - 1.5f
         val round = if (capsule) (1f - (w - h) / (.5f * h)).coerceIn(0f, 1f) else 0f
         val up = ((lift?.value ?: 0f).coerceIn(0f, 1f) * 40f).roundToInt() / 40f
-        val pad = (FittedGlass.heavySigmaPx(density, l.clarity) * 2.4f).roundToInt()
-        val key = listOf(w, h, radius, l, density, round, capsule, up)
+        val pad = (FittedGlass.heavySigmaPx(density) * 2.4f).roundToInt()
+        val key = listOf(w, h, radius, density, round, capsule, up)
         if (key != effectKey || effect == null) {
-            effect = FittedGlass.surface(f, l, w, h, pad.toFloat(), radius, density, round, !capsule, up).asComposeRenderEffect()
+            effect = FittedGlass.surface(f, w, h, pad.toFloat(), radius, density, round, !capsule, up).asComposeRenderEffect()
             effectKey = key
         }
         if (el.renderEffect !== effect) el.renderEffect = effect

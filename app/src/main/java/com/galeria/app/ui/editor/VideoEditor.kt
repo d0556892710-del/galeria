@@ -117,7 +117,7 @@ private enum class VTab { Video, Adjust, Filters, Crop }
 @Composable
 fun VideoEditor(vm: AppViewModel, m: Media, onClose: () -> Unit) {
     val settings by vm.settings.collectAsState()
-    PhotosTheme(true, settings.glass, settings.glassClarity) { VideoEditorContent(vm, m, onClose) }
+    PhotosTheme(true) { VideoEditorContent(vm, m, onClose) }
 }
 
 @OptIn(UnstableApi::class)

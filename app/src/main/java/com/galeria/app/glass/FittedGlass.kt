@@ -13,12 +13,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
-import com.galeria.app.ui.theme.GlassLook
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /*
- * The "after" glass: everything here was fitted to the iPhone recording (generated from the approved
+ * iPhone's glass: everything here was fitted to the iPhone recording (generated from the approved
  * values, glass-approved.json; do not tune by hand).
  *
  *  - Bars and buttons are two layers of what lies behind them: one almost sharp, one blurred
@@ -217,7 +216,7 @@ class LensLift {
 
 /** iPhone's bar swells to [grow] times its size, around its centre, while the bubble is held. */
 fun Modifier.swellWith(lift: LensLift, grow: Float): Modifier = layout { m, c ->
-    val g = if (GlassStyle.before) 1f else 1f + (grow - 1f) * lift.value.coerceIn(-.2f, 1.25f)
+    val g = 1f + (grow - 1f) * lift.value.coerceIn(-.2f, 1.25f)
     val w = (c.maxWidth * g).roundToInt()
     val h = (c.maxHeight * g).roundToInt()
     val p = m.measure(Constraints.fixed(w, h))
@@ -264,7 +263,7 @@ object FittedGlass {
     private val pill = floatArrayOf(0.7828f, 0.0540f, 1.1728f, -0.0422f)
     private const val HELD_LIGHT = 0.0492f
 
-    fun heavySigmaPx(density: Float, clarity: Float): Float = 45f / UNIT * density * (1.5f - clarity)
+    fun heavySigmaPx(density: Float): Float = 45f / UNIT * density
 
     @RequiresApi(33)
     private fun blur(sigma: Float): RenderEffect {
@@ -287,23 +286,12 @@ object FittedGlass {
      * round button, 0 = a bar; [panel]: a menu; [lift]: of the bubble above this bar.
      */
     @RequiresApi(33)
-    fun surface(s: Surface, look: GlassLook, w: Float, h: Float, pad: Float, radius: Float, density: Float, round: Float, panel: Boolean, lift: Float): RenderEffect {
-        val c = look.clarity
-        var a = if (panel) FloatArray(4) else mix(barSharp, roundSharp, round)
-        var b = if (panel) panelTone.copyOf() else mix(barHeavy, roundHeavy, round)
+    fun surface(s: Surface, w: Float, h: Float, pad: Float, radius: Float, density: Float, round: Float, panel: Boolean, lift: Float): RenderEffect {
+        val b = if (panel) panelTone.copyOf() else mix(barHeavy, roundHeavy, round)
         if (!panel) b[3] += HELD_LIGHT * lift.coerceIn(0f, 1f) * (1f - round)
-        // The transparency slider, around iPhone's glass in its middle: clearer = more of the page
-        // itself; less see-through = an even grey.
-        if (c > .505f) {
-            val t = (c - .5f) * 1.5f
-            a = mix(a, floatArrayOf(1f, 0f, 1f, 0f), t); b = mix(b, FloatArray(4), t)
-        } else if (c < .495f) {
-            val t = (.5f - c) * 1.6f
-            a = mix(a, FloatArray(4), t); b = mix(b, floatArrayOf(.12f, 0f, .25f, .16f), t)
-        }
-        val heavy = tone(s.heavy, b, blur(heavySigmaPx(density, c)), if (panel) 0f else .023f * (1f - round))
-        val body = if (panel && c <= .505f) heavy
-        else RenderEffect.createBlendModeEffect(heavy, tone(s.sharp, a, blur(density / UNIT)), BlendMode.PLUS)
+        val heavy = tone(s.heavy, b, blur(heavySigmaPx(density)), if (panel) 0f else .023f * (1f - round))
+        val body = if (panel) heavy
+        else RenderEffect.createBlendModeEffect(heavy, tone(s.sharp, mix(barSharp, roundSharp, round), blur(density / UNIT)), BlendMode.PLUS)
         val g = s.shape as RuntimeShader
         g.setFloatUniform("center", pad + w / 2f, pad + h / 2f)
         g.setFloatUniform("halfSize", w / 2f, h / 2f)

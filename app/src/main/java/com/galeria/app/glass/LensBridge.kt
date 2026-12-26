@@ -21,8 +21,7 @@ fun lensUnder(b: Backdrop?, bar: LayerRecorder?, base: Color): (DrawScope.(Offse
         bar?.layer?.let { l ->
             // iPhone's bubble shows the page and the bar as they are, bar edge included. The bar may
             // have swollen under it, so it is drawn at its own place.
-            if (GlassStyle.before) drawLayer(l)
-            else translate(bar.origin.x - origin.x, bar.origin.y - origin.y) { drawLayer(l) }
+            translate(bar.origin.x - origin.x, bar.origin.y - origin.y) { drawLayer(l) }
         }
     }
 }

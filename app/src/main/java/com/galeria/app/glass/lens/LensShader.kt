@@ -237,24 +237,14 @@ object LensFx {
         p.hw = w / 2f; p.hh = h / 2f
         val r = min(radius, min(w, h) / 2f)
         p.rx = r; p.ry = r
-        if (com.galeria.app.glass.GlassStyle.before) {
-            // Version 4.12: the rim folds in what lies just outside (cubic), no magnification.
-            p.zoom = 1f
-            p.refr = 8f * dp * strength
-            p.band = min(w, h) / 2f * .5f
-            p.bendK = 3f
-            p.disp = .35f
-            p.spec = .7f
-        } else {
-            // Fitted to the iPhone recording: the rim pulls inward, and a round button magnifies
-            // what lies under it as a whole (1.19x), as iPhone's search button does.
-            p.zoom = if (kotlin.math.abs(w - h) < 1.5f * dp) 1.19f else 1f
-            p.refr = -cfg.surfRefr.value * dp * strength
-            p.band = min(w, h) / 2f * cfg.surfBand.value
-            p.bendK = 2.9f
-            p.disp = cfg.surfDisp.value
-            p.spec = cfg.surfSpec.value
-        }
+        // Fitted to the iPhone recording: the rim pulls inward, and a round button magnifies
+        // what lies under it as a whole (1.19x), as iPhone's search button does.
+        p.zoom = if (kotlin.math.abs(w - h) < 1.5f * dp) 1.19f else 1f
+        p.refr = -cfg.surfRefr.value * dp * strength
+        p.band = min(w, h) / 2f * cfg.surfBand.value
+        p.bendK = 2.9f
+        p.disp = cfg.surfDisp.value
+        p.spec = cfg.surfSpec.value
         p.lx = kotlin.math.cos(angle); p.ly = kotlin.math.sin(angle)
         p.dp = dp
         p.ta = 0f

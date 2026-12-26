@@ -97,10 +97,6 @@
     <string name="theme_system">אוטומטי</string>
     <string name="theme_light">בהיר</string>
     <string name="theme_dark">כהה</string>
-    <string name="liquid_glass">Liquid Glass</string>
-    <string name="glass_clear">שקוף</string>
-    <string name="glass_tinted">עמום</string>
-    <string name="glass_footer">בחר את סוג הזכוכית של הכפתורים והסרגלים, וכמה היא שקופה.</string>
     <string name="language">שפה</string>
     <string name="lang_system">שפת המערכת</string>
     <string name="privacy">פרטיות</string>
@@ -353,8 +349,6 @@
     <string name="models_starting">מתחיל…</string>
     <string name="models_paused">הורדת מודלי ה-AI הושהתה</string>
     <string name="models_paused_sub">פתח את התמונות כדי להמשיך.</string>
-    <string name="glass_frosted">חלבי</string>
-    <string name="glass_clarity">עוצמת שקיפות</string>
     <string name="zoom_to_fill">זום למילוי המסך</string>
     <string name="fill_full">מסך מלא</string>
     <string name="fill_smart">רק כשנחתך מעט</string>
@@ -440,10 +434,6 @@
     <string name="layout_small">קטן</string>
     <string name="layout_rows">שורות</string>
     <string name="dictate">הכתבה</string>
-    <string name="glass_style">סגנון הזכוכית</string>
-    <string name="glass_style_before">לפני</string>
-    <string name="glass_style_after">אחרי (כמו אייפון)</string>
-    <string name="glass_style_footer">לפני = הזכוכית של גרסה 4.12. אחרי = הזכוכית שכוונה לפי הסרטון מהאייפון: הבועה, הסרגלים והבחירה. משתנה רק הזכוכית. במצב בהיר רק הבועה שונה.</string>
     <string name="map">מפה</string>
     <string name="map_no_places">עדיין אין תמונות עם מיקום</string>
 </resources>

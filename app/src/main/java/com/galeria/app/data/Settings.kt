@@ -15,9 +15,6 @@ private val Context.store by preferencesDataStore("photos_settings")
 
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.System,
-    val glass: GlassMode = GlassMode.Clear,
-    /** How see-through the glass is: 0 = least, 1 = most (0.5 = the standard look). */
-    val glassClarity: Float = .5f,
     /** Hidden and Recently Deleted always need the fingerprint or screen lock (no switch, like iPhone's default). */
     val lockAlbums: Boolean = true,
     /** Photos open filling the screen, under the buttons ("Zoom Photos to Fill"). */
@@ -53,12 +50,10 @@ data class AppSettings(
     /** Collections › … layout row: large tiles, small tiles (default), or rows. */
     val collectionsLarge: Boolean = false,
     val collectionsRows: Boolean = false,
-    /** Draw the glass of version 4.12 instead of the glass fitted to the iPhone (to compare). */
-    val glassBefore: Boolean = false,
 )
 
 /** The switches of the profile sheet, by name (stored as flag_<name>). */
-object Flags { const val AutoPlay = "auto_play"; const val Loop = "loop_videos"; const val Hdr = "full_hdr"; const val Ratings = "ratings"; const val Featured = "featured"; const val Holidays = "holidays"; const val Screenshots = "show_screenshots"; const val CollLarge = "coll_large"; const val CollRows = "coll_rows"; const val GlassBefore = "glass_before" }
+object Flags { const val AutoPlay = "auto_play"; const val Loop = "loop_videos"; const val Hdr = "full_hdr"; const val Ratings = "ratings"; const val Featured = "featured"; const val Holidays = "holidays"; const val Screenshots = "show_screenshots"; const val CollLarge = "coll_large"; const val CollRows = "coll_rows" }
 
 /** Collections, in iPhone's order (People & Pets left out on purpose). */
 val DefaultSections = listOf("memories", "pinned", "albums", "featured", "recent", "trips", "media", "utilities")
@@ -80,8 +75,6 @@ val DefaultPinned = listOf("fav", "saved", "map", "videos", "shots")
 class SettingsStore(private val context: Context) {
     private object K {
         val theme = stringPreferencesKey("theme")
-        val glass = stringPreferencesKey("glass")
-        val clarity = androidx.datastore.preferences.core.floatPreferencesKey("glass_clarity")
         val fill = stringPreferencesKey("photo_fill")
         val lock = booleanPreferencesKey("lock_albums")
         val showHidden = booleanPreferencesKey("show_hidden")
@@ -105,8 +98,6 @@ class SettingsStore(private val context: Context) {
 
     private fun Preferences.toSettings() = AppSettings(
         theme = runCatching { ThemeMode.valueOf(this[K.theme] ?: "System") }.getOrDefault(ThemeMode.System),
-        glass = runCatching { GlassMode.valueOf(this[K.glass] ?: "Clear") }.getOrDefault(GlassMode.Clear),
-        glassClarity = (this[K.clarity] ?: .5f).coerceIn(0f, 1f),
         lockAlbums = true,
         photoFill = runCatching { PhotoFill.valueOf(this[K.fill] ?: "Full") }.getOrDefault(PhotoFill.Full),
         showHidden = this[K.showHidden] ?: true,
@@ -133,15 +124,12 @@ class SettingsStore(private val context: Context) {
         showScreenshots = this[flag(Flags.Screenshots)] ?: true,
         collectionsLarge = this[flag(Flags.CollLarge)] ?: false,
         collectionsRows = this[flag(Flags.CollRows)] ?: false,
-        glassBefore = this[flag(Flags.GlassBefore)] ?: false,
     )
 
     private fun flag(name: String) = booleanPreferencesKey("flag_$name")
     suspend fun setFlag(name: String, v: Boolean) = context.store.edit { it[flag(name)] = v }
 
     suspend fun setTheme(v: ThemeMode) = context.store.edit { it[K.theme] = v.name }
-    suspend fun setGlass(v: GlassMode) = context.store.edit { it[K.glass] = v.name }
-    suspend fun setGlassClarity(v: Float) = context.store.edit { it[K.clarity] = v.coerceIn(0f, 1f) }
     suspend fun setPhotoFill(v: PhotoFill) = context.store.edit { it[K.fill] = v.name }
     suspend fun setLock(v: Boolean) = context.store.edit { it[K.lock] = v }
     suspend fun setShowHidden(v: Boolean) = context.store.edit { it[K.showHidden] = v }

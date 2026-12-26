@@ -56,7 +56,6 @@ data class Media(
 }
 
 enum class ThemeMode { System, Light, Dark }
-enum class GlassMode { Clear, Tinted, Frosted }
 
 /** How big a photo opens: filling the screen (Full), filling it when little is lost (Smart), or whole (Off). */
 enum class PhotoFill { Full, Smart, Off }

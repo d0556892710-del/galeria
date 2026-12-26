@@ -129,7 +129,7 @@ fun PhotosRoot(vm: AppViewModel) {
     val bridge = LocalBridge.current
     val viewerOpen = vm.viewer != null
     LaunchedEffect(dark, viewerOpen) { if (!viewerOpen) bridge.setSystemBars(dark) }
-    PhotosTheme(dark, settings.glass, settings.glassClarity) {
+    PhotosTheme(dark) {
         val overlays = remember { Overlays() }
         val backdrops = remember { BackdropStack() }
         CompositionLocalProvider(LocalOverlays provides overlays, LocalBackdrops provides backdrops) {

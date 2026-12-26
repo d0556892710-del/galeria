@@ -88,13 +88,10 @@ data class LensColors(
 
 /** iPhone's values, measured from iOS 26 Photos screenshots. */
 fun lensColors(dark: Boolean, accent: Color, glyph: Color): LensColors =
-    // Version 4.12 (a setting, to compare with): a near-opaque dark pill, though by default the
-    // resting pill was clear glass then.
-    if (dark && com.galeria.app.glass.GlassStyle.before) LensColors(glyph, accent, Color(0xFF1C1C1E).copy(alpha = .96f), 1f, Color.White.copy(alpha = .06f))
     // Measured on the iPhone (dark): the resting pill darkens the bar's glass by ~46% where the bar
     // reads 57 (over a dark card) and by ~27% where it reads ~135 (over photos, fitted against the
     // photos once scrolled out from under the bar): it keeps .89 × brightness^(1/3) of it.
-    else if (dark) LensColors(glyph, accent, Color.Black.copy(alpha = .365f), 1f, Color.White.copy(alpha = .06f), pillAmp = .89f, pillPow = 1f / 3f)
+    if (dark) LensColors(glyph, accent, Color.Black.copy(alpha = .365f), 1f, Color.White.copy(alpha = .06f), pillAmp = .89f, pillPow = 1f / 3f)
     else LensColors(glyph, accent, Color.Black.copy(alpha = .075f), .6f, Color.Black.copy(alpha = .035f), ink = accent, flat = Color.Black.copy(alpha = .075f))
 
 /**
@@ -103,8 +100,8 @@ fun lensColors(dark: Boolean, accent: Color, glyph: Color): LensColors =
  */
 internal fun restOptics(cfg: LensConfig): Float = if (restClear(cfg)) .45f else 0f
 
-/** Clear resting glass: the setting, or always with the glass of version 4.12 (its default then). */
-internal fun restClear(cfg: LensConfig): Boolean = com.galeria.app.glass.GlassStyle.before || cfg.restClear
+/** Clear resting glass instead of the pill. */
+internal fun restClear(cfg: LensConfig): Boolean = cfg.restClear
 
 /**
  * Records what an element draws (a bar's glass, say) into a layer, so a lens above it can show
@@ -394,7 +391,7 @@ private class LensNode(var e: LensElement) : Modifier.Node(), DrawModifierNode, 
         val fit = fitSh
         val gl = glassL
         val un = e.under
-        if (!com.galeria.app.glass.GlassStyle.before && Build.VERSION.SDK_INT >= 33 && fit != null && gl != null && un != null) {
+        if (Build.VERSION.SDK_INT >= 33 && fit != null && gl != null && un != null) {
             fitted(fit, gl, un)
             return
         }

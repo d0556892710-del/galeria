@@ -97,10 +97,6 @@
     <string name="theme_system">Automatic</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="liquid_glass">Liquid Glass</string>
-    <string name="glass_clear">Clear</string>
-    <string name="glass_tinted">Tinted</string>
-    <string name="glass_footer">Choose the kind of glass for buttons and bars, and how see-through it is.</string>
     <string name="language">Language</string>
     <string name="lang_system">System Language</string>
     <string name="lang_en" translatable="false">English</string>
@@ -346,8 +342,6 @@
     <string name="models_starting">Starting…</string>
     <string name="models_paused">AI model download paused</string>
     <string name="models_paused_sub">Open Photos to continue it.</string>
-    <string name="glass_frosted">Frosted</string>
-    <string name="glass_clarity">Transparency</string>
     <string name="zoom_to_fill">Zoom Photos to Fill</string>
     <string name="fill_full">Full Screen</string>
     <string name="fill_smart">When Little Is Cut Off</string>
@@ -433,10 +427,6 @@
     <string name="layout_small">Small</string>
     <string name="layout_rows">Rows</string>
     <string name="dictate">Dictate</string>
-    <string name="glass_style">Glass style</string>
-    <string name="glass_style_before">Before</string>
-    <string name="glass_style_after">After (like iPhone)</string>
-    <string name="glass_style_footer">Before is the glass of version 4.12. After is the glass fitted to the iPhone recording: the bubble, the bars and the selection. Only the glass changes. In light mode only the bubble differs.</string>
     <string name="map">Map</string>
     <string name="map_no_places">No photos with a location yet</string>
 </resources>

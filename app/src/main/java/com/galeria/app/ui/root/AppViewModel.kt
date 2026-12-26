@@ -10,7 +10,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.galeria.app.PhotosApplication
 import com.galeria.app.data.AppSettings
-import com.galeria.app.data.GlassMode
 import com.galeria.app.data.LibFilter
 import com.galeria.app.data.LiveEffect
 import com.galeria.app.data.MediaTags
@@ -210,12 +209,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             visible.debounce(2500).collect { lib -> if (lib.isNotEmpty()) runCatching { com.galeria.app.data.Locations.scan(getApplication(), lib) } }
         }
-        // Before / after glass (Settings): a shared state the glass reads while it draws.
-        viewModelScope.launch { savedSettings.collect { s -> if (s != null) com.galeria.app.glass.GlassStyle.before = s.glassBefore } }
     }
     fun setTheme(t: ThemeMode) = viewModelScope.launch { store.setTheme(t) }
-    fun setGlass(g: GlassMode) = viewModelScope.launch { store.setGlass(g) }
-    fun setGlassClarity(v: Float) = viewModelScope.launch { store.setGlassClarity(v) }
     fun setPhotoFill(v: com.galeria.app.data.PhotoFill) = viewModelScope.launch { store.setPhotoFill(v) }
     fun setLock(v: Boolean) = viewModelScope.launch { store.setLock(v) }
     fun setShowHidden(v: Boolean) = viewModelScope.launch { store.setShowHidden(v) }

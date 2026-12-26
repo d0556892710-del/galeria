@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.galeria.app.R
-import com.galeria.app.data.GlassMode
 import com.galeria.app.data.ThemeMode
 
 /** iOS 26 system colours (UIKit semantic colours), light and dark. */
@@ -74,7 +73,7 @@ val DarkPalette = Palette(
     placeholder = Color(0xFF1C1C1E),
 )
 
-/** Liquid Glass material parameters. Clear = the transparent look, Tinted = more opaque (iOS 26.1 setting). */
+/** Liquid Glass material parameters. There is one glass, iPhone's; nothing to choose. */
 @Immutable
 data class GlassLook(
     val tint: Color,
@@ -92,40 +91,15 @@ data class GlassLook(
     /** Drawn by [com.galeria.app.glass.FittedGlass], the material fitted to the iPhone recording;
      *  the other values are its fallback (Android 12). */
     val fitted: Boolean = false,
-    val clarity: Float = .5f,
 )
 
-/**
- * The glass for a [mode] (Clear, Tinted, Frosted) at a [clarity] (0 = least see-through, 1 = most;
- * 0.5 = the standard look of each mode).
- */
-fun glassLook(mode: GlassMode, dark: Boolean, clarity: Float = .5f): GlassLook {
-    val base = when {
-        mode == GlassMode.Clear && !dark -> GlassLook(Color.White.copy(alpha = .30f), 4f, 1.85f, 1f, .95f, Color.Black, .10f)
-        // Version 4.12, kept as a setting to compare with.
-        mode == GlassMode.Clear && dark && com.galeria.app.glass.GlassStyle.before ->
-            GlassLook(Color(0xFF1C1C1E).copy(alpha = .30f), 4f, 1.7f, 1f, .45f, Color.White, .30f)
-        // Fitted to the iPhone recording by matching the glass to the same photos a few frames later,
-        // once they had scrolled out from under it: a heavy blur (radius 12 dp), then iPhone's tone
-        // curve .117 + 1.05x − .517x² (black → 30, a dark card 26 → 56, a photo at 125 → 129, white →
-        // 166: darks lift, brights keep about half their contrast). The tint is the fallback without
-        // the shader (Android 12).
-        mode == GlassMode.Clear && dark -> GlassLook(Color(0xFF797979).copy(alpha = .49f), 12f, 1.25f, 1f, .18f, Color.White, .30f,
-            curve0 = .117f, curve1 = 1.05f, curve2 = -.517f, fitted = true)
-        mode == GlassMode.Tinted && !dark -> GlassLook(Color(0xFFF7F7F9).copy(alpha = .78f), 14f, 1.6f, .55f, .9f, Color.Black, .12f)
-        mode == GlassMode.Tinted -> GlassLook(Color(0xFF242426).copy(alpha = .80f), 14f, 1.5f, .55f, .35f, Color.White, .35f)
-        // Frosted: milky, strongly blurred glass that keeps only the colours of what is behind.
-        !dark -> GlassLook(Color(0xFFFFFFFF).copy(alpha = .48f), 30f, 1.35f, .3f, .75f, Color.Black, .12f)
-        else -> GlassLook(Color(0xFF2C2C2E).copy(alpha = .55f), 30f, 1.3f, .3f, .3f, Color.White, .32f)
-    }
-    val c = clarity.coerceIn(0f, 1f)
-    if (kotlin.math.abs(c - .5f) < .005f) return base
-    // More see-through: a thinner body and less blur; less see-through: a fuller body and more blur.
-    val a = base.tint.alpha
-    val alpha = if (c > .5f) a * (1f - (c - .5f) * 2f * .8f) else a + (.96f - a) * (.5f - c) * 2f * .85f
-    val blur = base.blurDp * (1.5f - c)
-    return base.copy(tint = base.tint.copy(alpha = alpha.coerceIn(.03f, .97f)), blurDp = blur, clarity = c)
-}
+/** The app's glass: iPhone's. */
+fun glassLook(dark: Boolean): GlassLook =
+    if (!dark) GlassLook(Color.White.copy(alpha = .30f), 4f, 1.85f, 1f, .95f, Color.Black, .10f)
+    // Drawn by FittedGlass. Its fallback (no shader) is a heavy blur and a tint; the curve is for
+    // surfaces the older shader still draws.
+    else GlassLook(Color(0xFF797979).copy(alpha = .49f), 12f, 1.25f, 1f, .18f, Color.White, .30f,
+        curve0 = .117f, curve1 = 1.05f, curve2 = -.517f, fitted = true)
 
 val Inter = FontFamily(
     Font(R.font.inter_regular, FontWeight.Normal),
@@ -156,7 +130,7 @@ object Type {
 }
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }
-val LocalGlass = staticCompositionLocalOf { glassLook(GlassMode.Clear, false) }
+val LocalGlass = staticCompositionLocalOf { glassLook(false) }
 
 @Composable
 fun isDark(mode: ThemeMode): Boolean = when (mode) {
@@ -166,14 +140,14 @@ fun isDark(mode: ThemeMode): Boolean = when (mode) {
 }
 
 @Composable
-fun PhotosTheme(dark: Boolean, glass: GlassMode, clarity: Float = .5f, content: @Composable () -> Unit) {
+fun PhotosTheme(dark: Boolean, content: @Composable () -> Unit) {
     val p = if (dark) DarkPalette else LightPalette
     val scheme = if (dark) darkColorScheme(primary = p.blue, background = p.background, surface = p.background, onBackground = p.label, onSurface = p.label)
     else lightColorScheme(primary = p.blue, background = p.background, surface = p.background, onBackground = p.label, onSurface = p.label)
     MaterialTheme(colorScheme = scheme) {
         CompositionLocalProvider(
             LocalPalette provides p,
-            LocalGlass provides glassLook(glass, dark, clarity),
+            LocalGlass provides glassLook(dark),
             LocalTextStyle provides Type.body.copy(color = p.label),
             content = content,
         )

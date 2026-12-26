@@ -24,24 +24,26 @@ def launch():
 sh("cmd uimode night yes")
 launch(); sh(f"cmd locale set-app-locales {PKG} --user 0 --locales he"); launch()
 W, H = [int(v) for v in re.search(r"(\d+)x(\d+)", sh("wm size")).groups()]
-# Into older photos (the bar shrinks), then back a little (it grows again): the bar sits over photos.
-drag(W//2, int(H*.35), int(H*.70)); time.sleep(1.2)
-drag(W//2, int(H*.62), int(H*.48)); time.sleep(1.5)
-shot("library_bar", wait=1.5)
-# A slow drag (no fling) moves the photos up by exactly the finger's travel: what was under the glass
-# in the last shot is now in the open, so the glass can be measured against what is behind it.
-drag(W//2, int(H*.62), int(H*.45)); shot("scroll_ref", wait=1.5)
-# hold the tab bar (the lens lifts) over photos, then let go
+time.sleep(12)   # let the thumbnails settle
+shot("library_bar", wait=1)
 tx, ty = int(W * .72), int(H * .915)
-sh(f"input motionevent DOWN {tx} {ty}"); time.sleep(.5); shot("lens_held", wait=.2)
-# the bubble carried between the tabs: halfway, then three quarters of the way
-for k, name in ((.78, "lens_between"), (.66, "lens_edge"), (.60, "lens_other")):
-    sh(f"input motionevent MOVE {int(W * k)} {ty}"); shot(name, wait=1.2)
-sh(f"input motionevent UP {int(W * .60)} {ty}"); time.sleep(2); sh(f"input tap {int(W * .80)} {ty}"); time.sleep(3)
-drag(W//2, int(H*.30), int(H*.72)); shot("library_compact", wait=1.8)   # older photos: compact bar
+sh(f"input motionevent DOWN {tx} {ty}"); shot("lens_held", wait=1.5)
+for k, name in ((.70, "lens_70"), (.68, "lens_68"), (.65, "lens_65"), (.62, "lens_62"), (.58, "lens_other")):
+    sh(f"input motionevent MOVE {int(W * k)} {ty}"); shot(name, wait=2)
+sh(f"input motionevent UP {int(W * .58)} {ty}"); time.sleep(3); sh(f"input tap {int(W * .80)} {ty}"); time.sleep(4)
+def descs():
+    sh("uiautomator dump /sdcard/ui.xml"); return adb("exec-out", "cat", "/sdcard/ui.xml").decode("utf-8", "ignore")
+for i in range(5):       # older photos, until the bar is compact (a slow drag can arrive as a tap or a long press)
+    sh(f"input swipe {W//2} {int(H*.30)} {W//2} {int(H*.75)} 1500"); time.sleep(3)
+    x = descs()
+    if "חודשים" in x: break
+    if "אוספים" not in x or "מחיקה" in x: sh("input keyevent KEYCODE_BACK"); time.sleep(2)
+say("compact:", "חודשים" in x, "tries", i + 1)
+shot("library_compact", wait=1)
 cy = int(H * .9396)
 sh(f"input motionevent DOWN {int(W*.36)} {cy}"); time.sleep(.6); shot("segment_held", wait=1)
 sh(f"input motionevent MOVE {int(W*.42)} {cy}"); shot("segment_between", wait=1.2)
+sh(f"input motionevent MOVE {int(W*.40)} {cy}"); shot("segment_40", wait=1.5)
 sh(f"input motionevent MOVE {int(W*.32)} {cy}"); time.sleep(.8); sh(f"input motionevent UP {int(W*.32)} {cy}"); time.sleep(3)
 # Months and Years (the compact bar's segments: Years · Months · All, right to left)
 cy = int(H * .9396)
@@ -64,21 +66,8 @@ sh(f"input tap {int(W*.5)} {int(H*.5)}"); sh(f"input tap {int(W*.83)} {int(H*.5)
 sh("input keyevent KEYCODE_BACK"); time.sleep(1); launch(); sh(f"input tap {int(W*.31)} {int(H*.075)}"); shot("menu", wait=2)
 say("RESULT: DONE")
 
-# ---- the "before" glass (Settings › Glass style › Before), for the side-by-side ----
-def tap_text(*texts):
-    sh("uiautomator dump /sdcard/ui.xml"); x = adb("exec-out", "cat", "/sdcard/ui.xml").decode("utf-8", "ignore")
-    for t in texts:
-        m = re.search(r'text="' + re.escape(t) + r'"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
-        if m:
-            a, b, c, d = map(int, m.groups()); sh(f"input tap {(a + c) // 2} {(b + d) // 2}"); return True
-    return False
+sh("input keyevent KEYCODE_BACK"); time.sleep(1)
 sh(f"am start -a android.intent.action.APPLICATION_PREFERENCES -p {PKG}"); time.sleep(3)
-found = False
-for i in range(8):
-    if tap_text("לפני", "Before"): found = True; break
-    sh(f"input swipe {W//2} {int(H*.75)} {W//2} {int(H*.35)} 400"); time.sleep(.8)
-say("before style set:", found)
-shot("settings_glass_style", wait=1)
-launch()
-shot("before_library_bar", wait=2)
-sh(f"input tap {int(W*.58)} {int(H*.915)}"); shot("before_collections_bar", wait=4)
+for i in range(4): sh(f"input swipe {W//2} {int(H*.75)} {W//2} {int(H*.40)} 500"); shot(f"settings_{i}", wait=1.5)
+sh("cmd uimode night no"); launch(); time.sleep(8); sh(f"input motionevent DOWN {tx} {ty}"); shot("light_held", wait=1.5); sh(f"input motionevent MOVE {int(W*.68)} {ty}"); shot("light_68", wait=2)
+sh(f"input motionevent UP {tx} {ty}")

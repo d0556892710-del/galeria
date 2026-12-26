@@ -55,7 +55,6 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.galeria.app.glass.FittedGlass
-import com.galeria.app.glass.GlassStyle
 import com.galeria.app.glass.LensLift
 import com.galeria.app.glass.SystemLens
 import com.galeria.app.glass.swellWith
@@ -130,7 +129,7 @@ fun Dock(
                     if (shrink > .01f) {
                         val label = stringResource(R.string.show_tab_bar)
                         // Over the photos iPhone's blue takes their light and turns cyan, as in the bubble.
-                        val iconBlue = if (p.dark && !GlassStyle.before && tab == Tab.Library && zoom == Zoom.All) Color(0xFF4ACDE8) else p.blue
+                        val iconBlue = if (p.dark && tab == Tab.Library && zoom == Zoom.All) Color(0xFF4ACDE8) else p.blue
                         Box(
                             Modifier
                                 .fillMaxSize()
@@ -288,7 +287,7 @@ private fun ZoomSegments(zoom: Zoom, onZoom: (Zoom) -> Unit, backdrop: Backdrop?
         colors = colors,
         labels = labels,
         modifier = Modifier.fillMaxSize(),
-        inset = if (GlassStyle.before) 3.dp else 4.3.dp,
+        inset = 4.3.dp,
         under = under,
         subscribe = subscribe,
         lift = lift,
