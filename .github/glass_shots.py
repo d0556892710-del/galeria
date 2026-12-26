@@ -34,7 +34,7 @@ sh(f"input motionevent UP {int(W * .58)} {ty}"); time.sleep(3); sh(f"input tap {
 def descs():
     sh("uiautomator dump /sdcard/ui.xml"); return adb("exec-out", "cat", "/sdcard/ui.xml").decode("utf-8", "ignore")
 for i in range(5):       # older photos, until the bar is compact (a slow drag can arrive as a tap or a long press)
-    sh(f"input swipe {W//2} {int(H*.30)} {W//2} {int(H*.75)} 1500"); time.sleep(3)
+    sh(f"input swipe {W//2} {int(H*.75)} {W//2} {int(H*.35)} 1500"); time.sleep(3)
     x = descs()
     if "חודשים" in x: break
     if "אוספים" not in x or "מחיקה" in x: sh("input keyevent KEYCODE_BACK"); time.sleep(2)

@@ -138,7 +138,7 @@ fun Dock(
                                 .semantics { contentDescription = label },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(if (tab == Tab.Library) Sym.library else Sym.collections, null, Modifier.size(width = 26.dp, height = 23.dp), tint = iconBlue)
+                            Icon(if (tab == Tab.Library) Sym.library else Sym.collections, null, Modifier.size(width = 36.dp, height = 32.dp), tint = iconBlue)
                         }
                     }
                 }
@@ -181,7 +181,7 @@ fun Dock(
                             .pressable(role = Role.Button, onClick = onSearchOpen)
                             .semantics { contentDescription = label },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Sym.search, null, Modifier.size(lerp(24.dp, 22.dp, shrink))) }
+                    ) { Icon(Sym.search, null, Modifier.size(lerp(30.dp, 29.3.dp, shrink))) }
                 }
                 if (searchP > .01f) SearchField(query, onQuery, onSubmit, mode == DockMode.Search, Modifier.graphicsLayer { alpha = searchP })
             }
@@ -216,17 +216,20 @@ fun LibraryTabsLens(
     val libLabel = stringResource(R.string.tab_library)
     val colLabel = stringResource(R.string.tab_collections)
     val measurer = rememberTextMeasurer()
-    val texts = remember(libLabel, colLabel, measurer) { listOf(measurer.measure(libLabel, Type.tabLabel), measurer.measure(colLabel, Type.tabLabel)) }
+    val texts = remember(libLabel, colLabel, measurer) { listOf(libLabel, colLabel).map { measurer.measure(it, Type.tabLabel.copy(fontSize = 10.6.sp)) } }
     val icons = listOf(rememberVectorPainter(Sym.library), rememberVectorPainter(Sym.collections))
     val colors = lensColors(p.dark, p.blue, p.label)
     val under = remember(backdrop, glass, p.background) { lensUnder(backdrop, glass, p.background) }
     val subscribe = remember(backdrop) { lensSubscribe(backdrop) }
     // Sizes in pixels, worked out here: the item is also drawn inside the lens's layer.
     val d = androidx.compose.ui.platform.LocalDensity.current
-    // Icon box and label as measured on the iPhone recording (icon ~29 × 24 dp, label ~11 dp).
+    // Measured on the iPhone recording: the drawn icons are 30.2 × 24.4 dp (Library) and 25 × 26.3 dp
+    // (Collections), centred 7.6 dp above the middle of the bar, the label's letters 15.5 dp below it.
+    // The vectors carry a margin, so their boxes are larger.
     val boxW = with(d) { 29.dp.toPx() }
     val boxH = with(d) { 24.dp.toPx() }
-    val gap = with(d) { 1.dp.toPx() }
+    val iconUp = with(d) { 6.5.dp.toPx() }
+    val labelDown = with(d) { 8.3.dp.toPx() }
     LensSelector(
         count = 2,
         selected = selected,
@@ -240,20 +243,17 @@ fun LibraryTabsLens(
         subscribe = subscribe,
         lift = lift,
     ) { i, c, _, inLens ->
-        // Icon over label, as the tabs always were: a 27 × 24 dp icon box, 1 dp gap.
         val tint = if (inLens) colors.accent else colors.glyph
         val t = texts[i]
-        val total = boxH + gap + t.size.height
-        val top = c.y - total / 2f
         val painter = icons[i]
         val isz = painter.intrinsicSize
-        val sc = minOf(boxW / isz.width, boxH / isz.height)
+        val sc = minOf(boxW / isz.width, boxH / isz.height) * (if (i == 0) 1.31f else 1.35f)
         val iw = isz.width * sc
         val ih = isz.height * sc
-        translate(c.x - iw / 2f, top + (boxH - ih) / 2f) {
+        translate(c.x - iw / 2f, c.y - iconUp - ih / 2f) {
             with(painter) { draw(androidx.compose.ui.geometry.Size(iw, ih), colorFilter = ColorFilter.tint(tint)) }
         }
-        drawText(t, color = tint, topLeft = Offset(c.x - t.size.width / 2f, top + boxH + gap))
+        drawText(t, color = tint, topLeft = Offset(c.x - t.size.width / 2f, c.y + labelDown))
     }
 }
 
