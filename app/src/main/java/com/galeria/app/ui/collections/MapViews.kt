@@ -97,7 +97,7 @@ fun MapTile(side: Dp, title: String, onClick: () -> Unit) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.5f to Color.Transparent, 1f to Color.Black.copy(alpha = .45f))))
         }
         com.galeria.app.ui.components.OneLineText(
-            title, style = Type.subheadSemibold, color = Color.White,
+            title, style = TileTitle, color = Color.White,
             modifier = Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 9.dp),
         )
     }
