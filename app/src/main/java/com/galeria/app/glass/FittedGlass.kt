@@ -66,7 +66,7 @@ float3 one(float k, float2 src, float2 gl, float2 b1, float2 b2) {
     float g = item(gl + b2 * k);
     float L = lumi(s);
     float3 rest = float3(0.0, 0.5843, 1.0275) + L * float3(0.53, 0.40, -0.21);
-    float3 held = float3(-0.1069, 0.4354, 0.8966) + L * float3(0.7695, 0.7106, 0.0321);
+    float3 held = float3(0.2933, 0.8049, 0.9133) + (L - 0.52) * float3(0.53, 0.40, -0.21);
     float3 blue = clamp(mix(rest, held, lift), 0.0, 1.0);
     return mix(s, mix(blue, ink.rgb, ink.a), g);
 }
